@@ -1,7 +1,7 @@
 name: Video yasash
 on:
   push:
-    branches: [video]
+    branches: [aka-uka]
 jobs:
   video:
     runs-on: ubuntu-latest
@@ -9,9 +9,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - run: pip install -q "pillow>=11"
-      - run: curl -fsS -o ovoz.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/j6jkzxcNvka2I2KHv2Qc/IcWLUlMvhBNJ41iSl8i8/content.mp3?Expires=1798372800&KeyName=assets-cdn-key-1&Signature=C7R3Zcu0IG8bK5rWGNw-DiSsg8U='
-      - run: python3 make.py
+      - run: curl -fsS -o ovoz.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/LHq5sW9ctH4KaHWlbhuD/muUmihM8FlZy003VYiIr/content.mp3?Expires=1798372800&KeyName=assets-cdn-key-1&Signature=DePRpIyGmCvKYF2U6r3ORguBSwQ='
+      - run: python3 story.py
       - uses: actions/upload-artifact@v4
         with:
-          name: otishma-video
-          path: otishma.mp4
+          name: aka-uka-video
+          path: aka_uka.mp4
