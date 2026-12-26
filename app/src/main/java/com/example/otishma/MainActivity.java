@@ -479,16 +479,6 @@ public class MainActivity extends Activity {
             GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, n);
         }
 
-        private void quti(float[] asos, float x, float y, float z,
-                          float eni, float boyi, float qalin, int rang) {
-            float[] m = asos.clone();
-            Matrix.translateM(m, 0, x, y, z);
-            Matrix.scaleM(m, 0, eni, boyi, qalin);
-            GLES20.glUniform3f(uRang, Color.red(rang) / 255f,
-                    Color.green(rang) / 255f, Color.blue(rang) / 255f);
-            chiz(kub, 36, m);
-        }
-
         @Override
         public void onDrawFrame(GL10 gl) {
             long t = SystemClock.uptimeMillis();
