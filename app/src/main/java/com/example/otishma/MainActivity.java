@@ -7,8 +7,10 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.media.AudioFormat;
 import android.media.AudioManager;
-import android.media.ToneGenerator;
+import android.media.AudioTrack;
+import android.media.SoundPool;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.opengl.GLUtils;
@@ -81,9 +83,23 @@ public class MainActivity extends Activity {
         private final int[] tekstura = new int[4];
         private final boolean[] devor = new boolean[N * N];
         private float[] yol;
-        private FloatBuffer kub;
+        // SketchUp modeli (askar_va_qurol.skp) o'lchamlari:
+        // o'q, x, y, z, pastki a, b, tepa a, b, uzunlik, rang
+        private static final String TANA = "1,0,30,0,9,6,13,7.5,22,0;1,0,36,0,11.2,7.6,13,8.3,14,1;1,0,28,0,9.5,6.5,9.5,6.5,3,4;1,0,52,0,3.5,3.5,3.5,3.5,3,2;1,0,55,0,4.5,4.5,6.5,6.5,4,2;1,0,59,0,6.5,6.5,6,6,4,2;1,0,62,0,7.6,7.6,7,7,3,1;1,0,65,0,7,7,3,3,3,1;1,-2.2,59,-6.3,.9,.6,.9,.6,1.5,4;1,2.2,59,-6.3,.9,.6,.9,.6,1.5,4;1,-14.5,32,-1,2.6,2.6,3.6,3.6,19,0;1,14.5,32,-1,2.6,2.6,3.6,3.6,19,0;1,-14.5,28,-1,2.4,2.4,2.4,2.4,4,2;1,14.5,28,-1,2.4,2.4,2.4,2.4,4,2;2,10,32,-3,2,3,1.6,2.6,22,4;2,10,33,-25,.9,.9,.8,.8,12,6";
+        private static final String OYOQ = "1,0,4,0,3.8,3.8,4.8,4.8,25,3;1,0,0,-1.5,4.5,6.5,4,5.5,5,5";
+        private static final String QUROL = "2,6,-7,-8,1.6,2.4,1.5,2.2,12,4;2,6,-6.4,-20,.7,.7,.6,.6,11,6;2,6,-7,-17,1.8,1.9,1.6,1.7,6,7;2,6,-8,-3,1.5,2.8,1.4,2,5,7;1,6,-13,-15,1,1.8,1.1,1.6,5,6;1,6,-4.8,-29,.3,.3,.3,.3,1.6,4;1,6,-12,-9,1.6,1.6,1.9,1.9,4,2;1,6.8,-17,-7,2.6,2.6,2.2,2.2,5,0;1,4.6,-10,-18,1.8,1.8,1.6,1.6,2.5,2";
+        private static final int[] RANG = {0xFF4F6B35, 0xFF2D3A28, 0xFFE0B08A, 0xFF3C4052,
+                0xFF1C1C20, 0xFF3E2D20, 0xFF646A76, 0xFF96643A};
+        private Qism[] tana, oyoq, qurol;
+        private SoundPool pul;
+        private final int[] soz = new int[5];
+        private AudioTrack paq;
+
+        static class Qism {
+            FloatBuffer b;
+            int rang;
+        }
         private final Random r = new Random();
-        private final ToneGenerator ovoz = new ToneGenerator(AudioManager.STREAM_MUSIC, 60);
         private int uM, uRang, aP, aT, aN;
         private float nisbat = 1;
         private final Bot[] botlar = new Bot[6];
@@ -116,7 +132,10 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
-            kubYasa();
+            tana = yasa(TANA);
+            oyoq = yasa(OYOQ);
+            qurol = yasa(QUROL);
+            ovozlar(c);
             for (int i = 0; i < botlar.length; i++) botlar[i] = new Bot();
             boshla();
         }
@@ -196,6 +215,7 @@ public class MainActivity extends Activity {
             oq = 30;
             ball = 0;
             for (Bot b : botlar) tiril(b);
+            ayt(0);
         }
 
         private void tiril(Bot b) {
@@ -224,7 +244,9 @@ public class MainActivity extends Activity {
             keyingiOq = t + 150;
             oq--;
             chaqnadi = t;
-            ovoz.startTone(ToneGenerator.TONE_PROP_BEEP, 40);
+            paq.stop();
+            paq.reloadStaticData();
+            paq.play();
             float s = (float) Math.sin(yaw), c = (float) Math.cos(yaw);
             Bot nishon = null;
             float yaqin = 3000, balandlik = 0;
@@ -246,9 +268,13 @@ public class MainActivity extends Activity {
                 if (nishon.jon <= 0) {
                     ball++;
                     nishon.tiriladi = t + 3000;
+                    ayt(balandlik > 52 ? 1 : 2);
                 }
             }
-            if (oq == 0) oqlashTugadi = t + 1500;
+            if (oq == 0) {
+                oqlashTugadi = t + 1500;
+                ayt(3);
+            }
         }
 
         private void yangila(long t, float dt) {
@@ -296,6 +322,7 @@ public class MainActivity extends Activity {
                         if (r.nextInt(100) < 45) {
                             jon = Math.max(0, jon - 8);
                             yarador = t;
+                            if (jon == 0) ayt(4);
                         }
                     }
                 } else {
@@ -304,26 +331,87 @@ public class MainActivity extends Activity {
             }
         }
 
-        private void kubYasa() {
-            float[] f = new float[36 * 8];
-            int n = 0;
-            int[][] uchlar = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
-            for (int oqi = 0; oqi < 3; oqi++) {
-                for (int tomon = -1; tomon <= 1; tomon += 2) {
-                    for (int[] u : uchlar) {
-                        float[] v = new float[3];
-                        v[oqi] = tomon * 0.5f;
-                        v[(oqi + 1) % 3] = u[0] - 0.5f;
-                        v[(oqi + 2) % 3] = u[1] - 0.5f;
-                        f[n] = v[0];
-                        f[n + 1] = v[1];
-                        f[n + 2] = v[2];
-                        f[n + 5 + oqi] = tomon;
-                        n += 8;
+        private static Qism[] yasa(String matn) {
+            String[] q = matn.split(";");
+            Qism[] out = new Qism[q.length];
+            for (int i = 0; i < q.length; i++) {
+                String[] s = q[i].split(",");
+                float[] v = new float[10];
+                for (int k = 0; k < 10; k++) v[k] = Float.parseFloat(s[k]);
+                float[][][] r = new float[2][8][];
+                for (int e = 0; e < 2; e++) {
+                    for (int j = 0; j < 8; j++) {
+                        double t = (j + 0.5) / 8 * 2 * Math.PI;
+                        float u = (float) Math.cos(t) * v[4 + e * 2] * 1.08f;
+                        float w = (float) Math.sin(t) * v[5 + e * 2] * 1.08f;
+                        r[e][j] = v[0] == 1
+                                ? new float[]{v[1] + u, v[2] + e * v[8], v[3] + w}
+                                : new float[]{v[1] + u, v[2] + w, v[3] - e * v[8]};
                     }
                 }
+                float[] f = new float[(16 + 12) * 3 * 8];
+                int n = 0;
+                for (int j = 0; j < 8; j++) {
+                    int k = (j + 1) % 8;
+                    n = uchburchak(f, n, r[0][j], r[0][k], r[1][k]);
+                    n = uchburchak(f, n, r[0][j], r[1][k], r[1][j]);
+                }
+                for (int e = 0; e < 2; e++) {
+                    for (int j = 1; j < 7; j++) n = uchburchak(f, n, r[e][0], r[e][j], r[e][j + 1]);
+                }
+                out[i] = new Qism();
+                out[i].b = bufer(f);
+                out[i].rang = RANG[(int) v[9]];
             }
-            kub = bufer(f);
+            return out;
+        }
+
+        private static int uchburchak(float[] f, int n, float[] a, float[] b, float[] c) {
+            float ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+            float vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+            float x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+            float l = (float) Math.sqrt(x * x + y * y + z * z) + 1e-6f;
+            for (float[] p : new float[][]{a, b, c}) {
+                f[n] = p[0];
+                f[n + 1] = p[1];
+                f[n + 2] = p[2];
+                f[n + 5] = x / l;
+                f[n + 6] = y / l;
+                f[n + 7] = z / l;
+                n += 8;
+            }
+            return n;
+        }
+
+        private void qismlar(float[] m, Qism[] q) {
+            for (Qism k : q) {
+                GLES20.glUniform3f(uRang, Color.red(k.rang) / 255f,
+                        Color.green(k.rang) / 255f, Color.blue(k.rang) / 255f);
+                chiz(k.b, 84, m);
+            }
+        }
+
+        // ElevenLabs ovozi; o'q ovozi kodda yasaladi
+        private void ovozlar(Context c) {
+            pul = new SoundPool.Builder().setMaxStreams(4).build();
+            for (int i = 0; i < soz.length; i++) {
+                try {
+                    soz[i] = pul.load(c.getAssets().openFd("s" + i + ".mp3"), 1);
+                } catch (Exception e) {
+                    soz[i] = 0;
+                }
+            }
+            short[] s = new short[4000];
+            for (int i = 0; i < s.length; i++) {
+                s[i] = (short) ((r.nextFloat() * 2 - 1) * Math.exp(-i / 700.0) * 22000);
+            }
+            paq = new AudioTrack(AudioManager.STREAM_MUSIC, 22050, AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT, s.length * 2, AudioTrack.MODE_STATIC);
+            paq.write(s, 0, s.length);
+        }
+
+        private void ayt(int i) {
+            pul.play(soz[i], 1, 1, 1, 0, 1);
         }
 
         private static int shader(int tur, String kod) {
@@ -427,20 +515,30 @@ public class MainActivity extends Activity {
                 float[] a = m.clone();
                 Matrix.translateM(a, 0, b.x, 0, b.z);
                 Matrix.rotateM(a, 0, (float) Math.toDegrees(-b.yaw), 0, 1, 0);
-                if (b.jon <= 0) {                      // yiqilgan
-                    quti(a, 0, 4, 0, 24, 8, 62, 0xFF5A1E1E);
-                    continue;
+                if (b.jon <= 0) {                      // orqasiga yiqiladi
+                    float u = Math.min(1, (t - (b.tiriladi - 3000)) / 350f);
+                    Matrix.translateM(a, 0, 0, 6 * u, 0);
+                    Matrix.rotateM(a, 0, 90 * u, 1, 0, 0);
                 }
-                // -Z tomoni botning oldi
-                quti(a, -6, 13, 0, 9, 26, 10, 0xFF2B2F3A);
-                quti(a, 6, 13, 0, 9, 26, 10, 0xFF2B2F3A);
-                quti(a, 0, 39, 0, 24, 26, 13, 0xFF4F6B35);
-                quti(a, 0, 59, 0, 13, 13, 13, 0xFFE0B08A);
-                quti(a, 0, 66, 0, 15, 5, 15, 0xFF33421F);
-                quti(a, -15, 40, -2, 6, 24, 8, 0xFF4F6B35);
-                quti(a, 15, 40, -2, 6, 24, 8, 0xFF4F6B35);
-                quti(a, 9, 42, -18, 5, 7, 34, 0xFF151515);
-                if (t - b.otdi < 100) quti(a, 9, 43, -38, 8, 8, 8, 0xFFFFDD33);
+                qismlar(a, tana);
+                float qadam = b.jon > 0 && t - b.otdi > 300 ? (float) Math.sin(t / 110.0) * 28 : 0;
+                for (int i = -1; i <= 1; i += 2) {
+                    float[] o = a.clone();
+                    Matrix.translateM(o, 0, 5 * i, 29, 0);
+                    Matrix.rotateM(o, 0, qadam * i, 1, 0, 0);
+                    Matrix.translateM(o, 0, 0, -29, 0);
+                    qismlar(o, oyoq);
+                }
+            }
+
+            // qo'ldagi qurol
+            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT);
+            if (jon > 0) {
+                float[] g = new float[16];
+                Matrix.perspectiveM(g, 0, 65, nisbat, 1, 200);
+                float tepki = t - chaqnadi < 90 ? 1.2f : 0;
+                Matrix.translateM(g, 0, 0, tepki * 0.3f - (oq == 0 ? 4 : 0), tepki);
+                qismlar(g, qurol);
             }
         }
     }
@@ -538,18 +636,7 @@ public class MainActivity extends Activity {
             long t = SystemClock.uptimeMillis();
             if (t - d.yarador < 200) c.drawColor(0x55FF0000);
 
-            // qurol
-            float sil = t - d.chaqnadi < 80 ? h * 0.02f : 0;
-            if (t - d.chaqnadi < 50) doira(c, w * 0.585f, h * 0.73f + sil, h * 0.05f, 0xFFFFD040);
-            p.setColor(0xFF222428);
-            c.save();
-            c.translate(w * 0.64f, h * 0.84f + sil);
-            c.rotate(32);
-            c.drawRect(-h * 0.2f, -h * 0.035f, h * 0.22f, h * 0.045f, p);
-            c.drawRect(0, 0, h * 0.07f, h * 0.22f, p);
-            p.setColor(0xFFC99470);
-            c.drawRect(h * 0.1f, 0, h * 0.2f, h * 0.3f, p);
-            c.restore();
+            if (t - d.chaqnadi < 50) doira(c, w * 0.57f, h * 0.66f, h * 0.04f, 0xDDFFD040);
 
             // nishon
             p.setColor(t - d.tegdi < 150 ? Color.RED : Color.WHITE);
