@@ -3,10 +3,10 @@ plugins {
 }
 
 android {
-    namespace = "com.example.baraban"
+    namespace = "com.example.otishma"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.example.baraban"
+        applicationId = "com.example.otishma"
         minSdk = 24
         targetSdk = 35
         versionCode = 1
