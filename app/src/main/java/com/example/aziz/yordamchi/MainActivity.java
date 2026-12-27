@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.AssetFileDescriptor;
@@ -37,12 +38,16 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class MainActivity extends Activity implements RecognitionListener {
     static MainActivity ochiq;
+    private boolean panel;
+    private final Runnable yopish = () -> finish();
 
     // ovoz fayllari (assets/sN.mp3)
     private static final int LABBAY = 0, BAJARAMAN = 1, QONGIROQ = 2, NIMA_YOZAY = 3, YUBORAYMI = 4,
@@ -74,7 +79,8 @@ public class MainActivity extends Activity implements RecognitionListener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ochiq = this;
-        yasaEkran();
+        panel = this instanceof PanelActivity;
+        if (panel) yasaPanel(); else yasaEkran();
         ArrayList<String> kerak = new ArrayList<>();
         for (String r : new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
                 Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS})
@@ -83,21 +89,21 @@ public class MainActivity extends Activity implements RecognitionListener {
 
         smsNatija = new BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                if (getResultCode() == Activity.RESULT_OK) ayt("SMS yuborildi ✅", YUBORILDI, null);
-                else ayt("SMS yuborilmadi. Balans va tarmoqni tekshiring.", -1, null);
+                if (getResultCode() == Activity.RESULT_OK) ayt("SMS yuborildi ✅", YUBORILDI, () -> tugadi(1200));
+                else ayt("SMS yuborilmadi. Balans va tarmoqni tekshiring.", -1, () -> tugadi(5000));
             }
         };
         IntentFilter f = new IntentFilter("sms_ketdi");
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(smsNatija, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(smsNatija, f);
 
-        if (getIntent().getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 500);
+        if (getIntent().getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 120);
     }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (i.getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 350);
+        if (i.getBooleanExtra("tingla", false)) h.post(this::boshla);
     }
 
     private boolean ruxsat(String r) { return checkSelfPermission(r) == PackageManager.PERMISSION_GRANTED; }
@@ -182,6 +188,79 @@ public class MainActivity extends Activity implements RecognitionListener {
         setContentView(asos);
     }
 
+    /** kichik panel: ekranning pastida, ortdagi ilova ko'rinib turadi */
+    private void yasaPanel() {
+        android.view.Window w = getWindow();
+        w.setGravity(Gravity.BOTTOM);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+
+        LinearLayout asos = new LinearLayout(this);
+        asos.setOrientation(LinearLayout.VERTICAL);
+        asos.setPadding(dp(14), dp(10), dp(14), dp(14));
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(Color.rgb(8, 10, 26));
+        g.setCornerRadii(new float[]{dp(28), dp(28), dp(28), dp(28), 0, 0, 0, 0});
+        asos.setBackground(g);
+
+        LinearLayout qator = new LinearLayout(this);
+        qator.setGravity(Gravity.CENTER_VERTICAL);
+        shar = new Shar(this);
+        shar.setOnClickListener(v -> qaytaTingla());
+        qator.addView(shar, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        LinearLayout yozuv = new LinearLayout(this);
+        yozuv.setOrientation(LinearLayout.VERTICAL);
+        yozuv.setPadding(dp(12), 0, dp(8), 0);
+        holatYozuvi = new TextView(this);
+        holatYozuvi.setTextColor(Color.rgb(140, 170, 255));
+        holatYozuvi.setTextSize(13);
+        yozuv.addView(holatYozuvi);
+        javob = new TextView(this);
+        javob.setTextColor(Color.WHITE);
+        javob.setTextSize(17);
+        yozuv.addView(javob);
+        qator.addView(yozuv, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView x = new TextView(this);
+        x.setText("✕");
+        x.setTextColor(Color.GRAY);
+        x.setTextSize(22);
+        x.setPadding(dp(10), dp(10), dp(6), dp(10));
+        x.setOnClickListener(v -> finish());
+        qator.addView(x);
+        asos.addView(qator);
+
+        tugmalar = new LinearLayout(this);
+        tugmalar.setOrientation(LinearLayout.VERTICAL);
+        ScrollView s = new ScrollView(this) {
+            @Override protected void onMeasure(int wm, int hm) {
+                super.onMeasure(wm, View.MeasureSpec.makeMeasureSpec(dp(300), View.MeasureSpec.AT_MOST));
+            }
+        };
+        s.addView(tugmalar);
+        asos.addView(s);
+        setContentView(asos, new android.view.ViewGroup.LayoutParams(-1, -2));
+        w.setLayout(-1, -2);
+    }
+
+    /** panel ish bitgach o'zi yopiladi */
+    private void tugadi(int ms) {
+        if (!panel) return;
+        h.removeCallbacks(yopish);
+        h.postDelayed(yopish, ms);
+    }
+
+    private void qaytaTingla() {
+        if (holat == Holat.BUYRUQ) { boshla(); return; }
+        h.removeCallbacks(yopish);
+        tugatOvoz();
+        tingla();
+    }
+
+    /** ishni darhol bajaradi, ovoz yonma-yon eshitiladi */
+    private void bajar(String matn, int raqam, Runnable ish) {
+        ayt(matn, raqam, () -> tugadi(300));
+        ish.run();
+    }
+
     private void rang(float r, float g, float b) { shar.rang = new float[]{r, g, b}; }
 
     /** ekranga yozadi, ovoz chiqaradi, tugagach keyingi ishni qiladi */
@@ -220,7 +299,10 @@ public class MainActivity extends Activity implements RecognitionListener {
         toxtat();
         holat = Holat.BUYRUQ;
         tugmalar.removeAllViews();
-        ayt("Labbay, eshitaman", LABBAY, this::tingla);
+        javob.setText("Gapiring");
+        android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+        if (v != null) v.vibrate(40);
+        tingla();
     }
 
     private void toxtat() {
@@ -243,6 +325,8 @@ public class MainActivity extends Activity implements RecognitionListener {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ");
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "uz-UZ");
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 600L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L);
         tanigich.startListening(i);
         holatYozuvi.setText("Tinglayapman…");
         rang(0.2f, 1f, 0.7f);
@@ -261,6 +345,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         if (e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT)
             holatYozuvi.setText("Internet kerak. Ulanib, sharni bosing.");
         else holatYozuvi.setText("Eshitmadim (" + e + "). Sharni bosib qayta ayting.");
+        tugadi(6000);
     }
     @Override public void onRmsChanged(float db) { shar.kuch = Math.max(0, Math.min(1, db / 10f)); }
     @Override public void onReadyForSpeech(Bundle b) { }
@@ -276,6 +361,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         String asl = l.get(0);
         String t = Matn.toza(asl);
         holatYozuvi.setText("Siz: " + asl);
+        h.removeCallbacks(yopish);
         if (t.matches("(.* )?(bekor|bekor qil|toxta)( .*)?") && holat != Holat.SMS_MATNI) { bekor(); return; }
         switch (holat) {
             case SMS_MATNI:
@@ -312,7 +398,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     private void bekor() {
         holat = Holat.BUYRUQ;
         tugmalar.removeAllViews();
-        ayt("Bekor qilindi", BEKOR, null);
+        ayt("Bekor qilindi", BEKOR, () -> tugadi(500));
     }
 
     private void buyruq(String t, String asl) {
@@ -325,7 +411,7 @@ public class MainActivity extends Activity implements RecognitionListener {
             return;
         }
         if (t.matches("(telefon|telefonni) och.*|.*och (telefon|telefonni)")) {
-            ayt("Telefon ochilyapti", BAJARAMAN, () -> yur(new Intent(Intent.ACTION_DIAL)));
+            bajar("Telefon ochilyapti", BAJARAMAN, () -> yur(new Intent(Intent.ACTION_DIAL)));
             return;
         }
         if (t.matches(".*\\b(och|oching|ochib ber|ishga tushir|kir)\\b.*")) {
@@ -335,7 +421,7 @@ public class MainActivity extends Activity implements RecognitionListener {
             ilovaOch(nom);
             return;
         }
-        ayt("Tushunmadim: " + asl, TOPILMADI, null);
+        ayt("Tushunmadim: " + asl, TOPILMADI, () -> tugadi(5000));
     }
 
     private void yur(Intent i) {
@@ -350,27 +436,63 @@ public class MainActivity extends Activity implements RecognitionListener {
         if (nom.isEmpty()) { ayt("Qaysi ilovani?", -1, this::tingla); return; }
         String izla = nom.replace("instagramm", "instagram").replace("telegramm", "telegram")
                 .replace("yutub", "youtube").replace("vatsap", "whatsapp").replace("votsap", "whatsapp")
-                .replace("tik tok", "tiktok").replace("feysbuk", "facebook").replace("xrom", "chrome");
+                .replace("tik tok", "tiktok").replace("kap kat", "capcut").replace("kapkat", "capcut").replace("kapkut", "capcut").replace("feysbuk", "facebook").replace("xrom", "chrome");
         Intent tayyor = null;
         if (izla.startsWith("kamera")) tayyor = new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
         else if (izla.startsWith("sozlama") || izla.startsWith("nastroyka")) tayyor = new Intent(Settings.ACTION_SETTINGS);
         else if (izla.startsWith("galere")) tayyor = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY);
         if (tayyor != null) {
             final Intent i = tayyor;
-            ayt(nom + " ochilyapti", BAJARAMAN, () -> yur(i));
+            bajar(nom + " ochilyapti", BAJARAMAN, () -> yur(i));
             return;
         }
         PackageManager pm = getPackageManager();
         Intent m = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        ResolveInfo eng = null;
-        double ball = 0;
-        for (ResolveInfo r : pm.queryIntentActivities(m, 0)) {
-            double b = Matn.oxshash(izla, r.loadLabel(pm).toString());
-            if (b > ball) { ball = b; eng = r; }
+        List<ResolveInfo> hammasi = pm.queryIntentActivities(m, 0);
+        SharedPreferences esda = getSharedPreferences("esda", MODE_PRIVATE);
+        String paket = esda.getString(izla, null);
+        if (paket != null && pm.getLaunchIntentForPackage(paket) != null) {
+            paketOch(paket, nom);
+            return;
         }
-        if (eng == null || ball < 0.6) { ayt("«" + nom + "» ilovasini topmadim", TOPILMADI, null); return; }
-        Intent ochish = pm.getLaunchIntentForPackage(eng.activityInfo.packageName);
-        ayt(eng.loadLabel(pm) + " ochilyapti", BAJARAMAN, () -> yur(ochish));
+        final Map<ResolveInfo, Double> ball = new HashMap<>();
+        for (ResolveInfo r : hammasi) {
+            String l = r.loadLabel(pm).toString();
+            ball.put(r, Math.max(Matn.oxshash(izla, l), Matn.oxshash(Matn.ohang(izla), Matn.ohang(l))));
+        }
+        Collections.sort(hammasi, (x, y) -> Double.compare(ball.get(y), ball.get(x)));
+        if (!hammasi.isEmpty() && ball.get(hammasi.get(0)) >= 0.6) {
+            ResolveInfo eng = hammasi.get(0);
+            paketOch(eng.activityInfo.packageName, eng.loadLabel(pm).toString());
+            return;
+        }
+        // topilmadi: foydalanuvchi tanlaydi, keyingi safar eslab qolinadi
+        h.removeCallbacks(yopish);
+        tanlovTugmalari(hammasi, 4, izla);
+        tugmalar.addView(tugma("Hamma ilovalar", Color.rgb(60, 70, 120), v -> {
+            tugmalar.removeAllViews();
+            Collections.sort(hammasi, (x, y) -> x.loadLabel(pm).toString().compareToIgnoreCase(y.loadLabel(pm).toString()));
+            tanlovTugmalari(hammasi, hammasi.size(), izla);
+        }));
+        ayt("«" + nom + "» topilmadi. Qaysi biri? Tanlasangiz, eslab qolaman.", TOPILMADI, null);
+    }
+
+    private void tanlovTugmalari(List<ResolveInfo> l, int nechta, String izla) {
+        PackageManager pm = getPackageManager();
+        for (int i = 0; i < l.size() && i < nechta; i++) {
+            String p = l.get(i).activityInfo.packageName, l1 = l.get(i).loadLabel(pm).toString();
+            tugmalar.addView(tugma(l1, Color.rgb(45, 90, 200), v -> {
+                getSharedPreferences("esda", MODE_PRIVATE).edit().putString(izla, p).apply();
+                tugmalar.removeAllViews();
+                paketOch(p, l1);
+            }));
+        }
+    }
+
+    private void paketOch(String paket, String nom) {
+        Intent ochish = getPackageManager().getLaunchIntentForPackage(paket);
+        if (ochish == null) { ayt("Ocholmadim.", TOPILMADI, () -> tugadi(3000)); return; }
+        bajar(nom + " ochilyapti", BAJARAMAN, () -> yur(ochish));
     }
 
     private List<Aloqa> kontaktlar() {
@@ -438,7 +560,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
 
     private void tanlovYoki(List<Aloqa> mos, String yoq) {
-        if (mos.isEmpty()) { holat = Holat.BUYRUQ; ayt(yoq, TOPILMADI, null); return; }
+        if (mos.isEmpty()) { holat = Holat.BUYRUQ; ayt(yoq, TOPILMADI, () -> tugadi(5000)); return; }
         if (mos.size() == 1) { tanlandi(mos.get(0)); return; }
         variantlar = mos.subList(0, Math.min(5, mos.size()));
         holat = Holat.TANLASH;
@@ -464,7 +586,7 @@ public class MainActivity extends Activity implements RecognitionListener {
             ayt(a.nom + " ga nima deb yozay?", NIMA_YOZAY, this::tingla);
             return;
         }
-        ayt(a.nom + " ga qo'ng'iroq qilyapman", QONGIROQ, () -> {
+        bajar(a.nom + " ga qo'ng'iroq qilyapman", QONGIROQ, () -> {
             String qayerga = "tel:" + Uri.encode(a.raqam);
             boolean mumkin = ruxsat(Manifest.permission.CALL_PHONE);
             yur(new Intent(mumkin ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse(qayerga)));

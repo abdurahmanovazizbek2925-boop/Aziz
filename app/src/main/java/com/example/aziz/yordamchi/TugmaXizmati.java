@@ -21,7 +21,7 @@ public class TugmaXizmati extends AccessibilityService {
             past = 0;
             if (baland == 2) {
                 baland = 0;
-                Intent i = new Intent(this, MainActivity.class);
+                Intent i = new Intent(this, PanelActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 i.putExtra("tingla", true);
                 startActivity(i);

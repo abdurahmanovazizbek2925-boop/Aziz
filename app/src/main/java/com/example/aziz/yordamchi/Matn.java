@@ -20,6 +20,13 @@ final class Matn {
         return s.replaceAll("[^a-z0-9+ ]", " ").replaceAll("\\s+", " ").trim();
     }
 
+    /** inglizcha nomlarni aytilishiga yaqinlashtiradi */
+    static String ohang(String s) {
+        return toza(s).replace("ck", "k").replace("ch", "#").replace("c", "k").replace("#", "ch")
+                .replace("w", "v").replace("ph", "f").replace("ee", "i").replace("oo", "u")
+                .replaceAll("(.)\\1", "$1");
+    }
+
     /** 0..1 - ikki nom qanchalik o'xshash */
     static double oxshash(String izlangan, String nom) {
         String a = toza(izlangan).replace(" ", ""), b = toza(nom).replace(" ", "");
