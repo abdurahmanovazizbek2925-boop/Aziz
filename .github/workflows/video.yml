@@ -1,7 +1,7 @@
 name: Video yasash
 on:
   push:
-    branches: [qism1-3d]
+    branches: [qism2]
 jobs:
   kadr:
     runs-on: ubuntu-latest
@@ -33,9 +33,9 @@ jobs:
           merge-multiple: true
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - run: pip install -q "pillow>=11"
-      - run: curl -fsS -o ovoz.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/f1CEvL1qC1lpYP8K1IU7/Hcr8StHP31hid6S8ZoGP/content.mp3?Expires=1798394400&KeyName=assets-cdn-key-1&Signature=8BZ7fp7sqEbyo-bnW0QzDw9_Sv8='
+      - run: curl -fsS -o ovoz.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/Z5XdG05Rgt4icjDerrkR/jgkumQt3hJ9j84VssqW6/content.mp3?Expires=1798452000&KeyName=assets-cdn-key-1&Signature=8X6mHNQCi3osZz1uN5VjINzMVyk='
       - run: python3 final.py
       - uses: actions/upload-artifact@v4
         with:
-          name: 29-qism1-3d-video
-          path: 29.mp4
+          name: 29-qism2-video
+          path: 29-2qism.mp4

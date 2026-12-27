@@ -140,17 +140,24 @@ def jurnal(t):
     im = Image.new('RGB', (W, H), (45, 25, 80)); d = ImageDraw.Draw(im)
     d.rounded_rectangle((60, 230, 660, 960), 20, fill=(240, 232, 205))
     yoz(d, 290, '7-B SINF JURNALI', 36, (255, 215, 60))
-    for i, n in enumerate(range(24, 29)):
-        y = 380 + i*85
-        d.line((90, y+38, 630, y+38), fill=(150, 140, 170), width=2)
-        d.text((100, y), '%d.  ____________' % n, font=ImageFont.truetype(FONT, 34), fill=(70, 60, 90), anchor='lm')
-    if t > T[1]:
-        u = min(1, (t-T[1])/1.4)
-        s = '29.  AZIZBEK ?'
-        d.text((100, 830), s[:int(len(s)*u)+1], font=ImageFont.truetype(FONT, 46), fill=(200, 25, 40), anchor='lm')
-    if t > T[2] + 1:
-        d.text((620, 900), '27.12  (ertaga)', font=ImageFont.truetype(FONT, 30), fill=(200, 25, 40), anchor='rm')
-    z = 1 + .12*min(1, t/T[3])
+    fk = ImageFont.truetype(FONT, 34)
+    for i, n in enumerate(range(25, 30)):
+        y = 380 + i*100
+        d.line((90, y+40, 630, y+40), fill=(150, 140, 170), width=2)
+        d.text((100, y), '%d.' % n, font=fk, fill=(70, 60, 90), anchor='lm')
+        if n < 28: d.text((180, y), '____________', font=fk, fill=(70, 60, 90), anchor='lm')
+    u = max(0, min(1, (t - T[2] - .7)/1.6))
+    big = ImageFont.truetype(FONT, 46)
+    d.text((180, 680), 'AZIZBEK', font=big, fill=(30, 40, 120), anchor='lm')
+    if u > 0:
+        x = 175 + 270*u
+        d.rectangle((175, 650, x, 708), fill=(240, 232, 205))
+        if u < 1: d.rounded_rectangle((x-20, 645, x+45, 715), 12, fill=(240, 120, 150), outline=(60, 30, 50), width=5)
+    v = max(0, min(1, (t - T[3] - .2)/1.3))
+    if v > 0:
+        s = "29-O'QUVCHI"
+        d.text((180, 780), s[:int(len(s)*v)+1], font=big, fill=(200, 25, 40), anchor='lm')
+    z = 1 + .14*min(1, max(0, t - T[2])/(T[4] - T[2]))
     im = im.resize((int(W*z), int(H*z)))
     a, b = (im.width-W)//2, (im.height-H)//2
     return im.crop((a, b, a+W, b+H))
@@ -206,7 +213,7 @@ def kadr(i):
     im = sahna(a)
     d = ImageDraw.Draw(im)
     d.rectangle((0, 40, W, 130), fill=(25, 10, 45))
-    yoz(d, 85, "29-O'QUVCHI • 1-QISM", 44, (255, 215, 60))
+    yoz(d, 85, "29-O'QUVCHI • 2-QISM", 44, (255, 215, 60))
     soz = ''
     for k, s in enumerate(GAP):
         if a >= T[k]: soz = s
@@ -219,7 +226,7 @@ def kadr(i):
         for k, s in enumerate(q): yoz(d, 1040 + k*58, s, 44)
     if a > D['oxir']:
         yoz(d, 560, '«29» DEB YOZ!', 70, (255, 215, 60))
-    for ch in (3, 4, 5, 9, 11):
+    for ch in (2, 4, 7, 8, 9, 10):
         u = 1 - abs(a-T[ch])/.18
         if u > 0: im = Image.blend(im, Image.new('RGB', im.size), u)
     return im.tobytes()

@@ -203,78 +203,100 @@ def kamera(a, b, la, lb, u, lens=35, fokus=True):
     c = cam.data; c.lens = lens
     c.dof.use_dof = fokus; c.dof.focus_distance = (l - p).length; c.dof.aperture_fstop = .5
 
+daftar = cube((1.7, .2, 1.2), mat((190, 40, 55), .4), (0, -1.15, 2.9), ustoz['r'], .06)
+cube((1.4, .05, .9), mat((250, 248, 235)), (0, -.13, 0), daftar, .02)
+zarra = []
+for i in range(46):
+    s = random.uniform(.1, .26)
+    zarra.append((cube((s, s, s), mat((165, 60, 255), .3, 2.2), (0, 0, -20), None, .02), random.random(), random.uniform(-1, 1), random.uniform(-1, 1)))
+
 def holat(a):
-    tun = a >= T[5] and a < 1e9
+    tun = a >= T[8]
     for p in [aziz, ustoz, sirli] + sinfdosh: korsat(p['r'], False)
-    ochiq = 0.0
     qulf.hide_render = qulf2.hide_render = True
-    soat = 2.2 if not tun else 2.2 - (a - T[5])*7
-    mil[0].rotation_euler = (0, soat, 0); mil[1].rotation_euler = (0, soat/12 + 1, 0)
+    for z in zarra: z[0].hide_render = True
+    mil[0].rotation_euler = (0, 2.2 - max(0, a - T[8])*7, 0); mil[1].rotation_euler = (0, 1.2, 0)
     yon = 0.0 if tun else 1.0
-    if T[5] <= a < T[5] + 1: yon = 1.0 if int(a*14) % 2 else 0.0
+    if T[8] <= a < T[8] + 1: yon = 1.0 if int(a*14) % 2 else 0.0
     for l in shift: l.data.energy = 1100*yon
     quyosh.data.energy = 2.2 if not tun else 0
-    old.data.energy = 500 if not tun else 260
+    old.data.energy = 500 if not tun else 300
     oy.data.energy = 1500 if tun else 0; binaf.data.energy = 1100 if tun else 0
     bg.inputs['Color'].default_value = (.5, .55, .8, 1) if not tun else (.03, .015, .1, 1)
     bg.inputs['Strength'].default_value = .55
     e = oynalar.node_tree.nodes['Principled BSDF']
     e.inputs['Emission Color'].default_value = (.35, .65, 1, 1) if not tun else (.03, .02, .25, 1)
-    def sinf(qara=None):
+    ochiq = 0.0
+    def sinf(qara=None, chayqa=False):
         for i, p in enumerate(sinfdosh):
-            x, y = JOY[[0, 1, 2, 3, 4][i]]
-            qoy(p, x, y + 1.7, 0 if qara is None else 0, otir=True)
-            if qara:   # hammasi kirgan bolaga qaraydi
+            x, y = JOY[i]
+            qoy(p, x, y + 1.7, 0, otir=True)
+            if qara:
                 burchak = math.atan2(qara[0] - x, -(qara[1] - y - 1.7))
-                p['head'].rotation_euler = (0, 0, max(-1.4, min(1.4, burchak))*silliq(a/1.6))
+                p['head'].rotation_euler = (0, 0, max(-1.4, min(1.4, burchak))*silliq((a - 0)/1.6))
+            if chayqa:
+                p['head'].rotation_euler = (0, 0, .55*math.sin(a*6 + i*1.3))
     if a < T[1]:                      # sinfga kirib keladi
         ochiq = silliq((a + .5)/.9)
-        u = max(0, min(1, (a - .2)/2.6))
+        u = max(0, min(1, (a - .2)/3.0))
         x, y = -9.75 + u*.5, 16 - u*15
-        qoy(aziz, x, y, 0.04, a, yur=1 if 0 < u < 1 else 0)
-        sinf((x, y))
+        qoy(aziz, x, y, .04, a, yur=1 if 0 < u < 1 else 0)
+        sinf()
         qoy(ustoz, 10, 8, -.5)
-        kamera((-12.5, -13, 9), (-11, -8, 7), (-9, 9, 3.6), (-9, 4, 3.8), a/3.1, 40, False)
-    elif a < T[4]:                    # orqa partadagi bola
-        u = (a - T[3])/(T[4] - T[3])
+        kamera((-12.5, -13, 9), (-11, -8, 7), (-9, 9, 3.6), (-9, 4, 3.8), a/3.5, 40, False)
+    elif a < T[2]:                    # ustoz jurnal ochadi
+        qoy(ustoz, -2.5, 8.5, .45)
+        for q in ustoz['qol']: q.rotation_euler = (-1.0, 0, 0)
+        sinf()
+        korsat(sinfdosh[4]['r'], False); korsat(sinfdosh[3]['r'], False)
+        kamera((10, -2, 8), (6, 2, 6.8), (-.6, 5.5, 3.8), (-2, 7.5, 4), (a - T[1])/2.8, 45)
+    elif a < T[5]:                    # "men shu yerdaman"
+        qoy(aziz, 0, -7.5, 0, a, ogiz='hay')
+        aziz['qol'][1].rotation_euler = (-2.7, .25*math.sin(a*11), 0)
+        aziz['head'].rotation_euler = (0, .08*math.sin(a*5), 0)
+        kamera((0, -19.7, 6.5), (0, -16.7, 5.8), (0, -7.5, 3.9), (0, -7.5, 4.2), (a - T[4])/2.3, 46)
+    elif a < T[6]:                    # "sen kimsan?"
+        qoy(ustoz, -2.5, 8.5, .45, ogiz='hay')
+        ustoz['qol'][1].rotation_euler = (-1.5, .1, 0)
+        kamera((3, -2, 7.5), (.8, 1.5, 6.6), (-2.5, 8.5, 4.3), (-2.5, 8.5, 4.5), (a - T[5])/3.0, 52)
+    elif a < T[7]:                    # hech kim tanimaydi
+        sinf(chayqa=True)
+        qoy(aziz, 2.8, -6.5, math.pi - .4, a, ogiz='hay')
+        kamera((-4, -19, 10), (-1.5, -16, 8.5), (-.5, -.5, 3.2), (0, -.5, 3.4), (a - T[6])/2.3, 42)
+    elif a < T[8]:                    # partamda kapyushonli
         qoy(sirli, 6, 5.4, -.15, otir=True)
         qoy(aziz, 1.5, -1.5, math.pi - .5, a)
         sinf()
         korsat(sinfdosh[4]['r'], False)
-        kamera((-3, -12, 9), (3.2, -4, 6.5), (3, 4, 3.5), (6, 4.5, 4.2), u, 42)
-    elif a < T[5]:                    # ustoz
-        qoy(ustoz, -2.5, 8.5, .45, ogiz='hay')
-        qoy(aziz, 1.8, 1, -2.5 + math.pi*.0, ogiz='hay')
-        aziz['r'].rotation_euler = (0, 0, 2.55)
-        ustoz['qol'][1].rotation_euler = (-1.5, .1, 0)
-        sinf()
-        korsat(sinfdosh[4]['r'], False); korsat(sinfdosh[3]['r'], False)
-        kamera((10, -2, 8), (8, 0, 7.2), (-.6, 5.5, 3.8), (-1, 6, 4.2), (a - T[4])/3.4, 42)
-    elif a < T[6]:                    # chiroq o'chdi
-        if a < T[5] + .9: sinf()
-        qoy(sirli, 6, 5.4, -.15, otir=True)
-        kamera((0, -17, 7), (0, -12, 8), (1, 6, 4), (2.5, 13, 9.5), (a - T[5])/3.2, 32, False)
-    elif a < T[7]:                    # "faqat sen"
-        qoy(sirli, -3, -.5, 0); porl = True
-        kamera((-3, -13, 6), (-3, -8.5, 5), (-3, -.5, 4.1), (-3, -.5, 4.5), (a - T[6])/2, 50)
-    elif a < T[9]:                    # yuzi ochiladi
-        qoy(sirli, -3, -.5, 0, ogiz='kulgi')
-        kamera((-3, -8.5, 5), (-3, -7, 4.9), (-3, -.5, 4.6), (-3, -.5, 4.7), (a - T[7])/4.4, 60)
-    elif a < T[11]:                   # ikki Azizbek
+        kamera((-3, -12, 9), (3.2, -4, 6.5), (3, 4, 3.5), (6, 4.5, 4.2), (a - T[7])/2.9, 42)
+    elif a < T[9]:                    # "endi Azizbek menman"
+        qoy(sirli, -3, -.5, 0)
+        sirli['head'].rotation_euler = (0, .12*silliq((a - T[8] - 1.8)/.6), 0)
+        kamera((-3, -9, 5.2), (-3, -6.8, 4.9), (-3, -.5, 4.5), (-3, -.5, 4.7), (a - T[8])/3.7, 60)
+    elif a < T[10]:                   # qo'llar yo'qoladi
+        u = (a - T[9])/(T[10] - T[9])
+        qoy(aziz, 0, -7.5, 0, a, ogiz='hay')
+        for i, q in enumerate(aziz['qol']):
+            q.rotation_euler = (-1.25, (.35 if i else -.35), 0)
+            parts = [c for c in q.children]
+            if u > .2: parts[1].hide_render = True
+            if u > .62: parts[0].hide_render = True
+        aziz['head'].rotation_euler = (.18, .06*math.sin(a*9), 0)
+        for j, (o, f, dx, dz) in enumerate(zarra):
+            k = u*2.2 - .35 - f
+            if k <= 0: continue
+            sx = 1.6 if j % 2 else -1.6
+            o.hide_render = False
+            o.location = (sx + dx*1.6*k + (.3 if sx > 0 else -.3)*k, -8.9 + dz*k, 3.2 + dz*.4 + 2.6*k)
+            o.rotation_euler = (k*3, k*2, 0)
+        kamera((0, -19.7, 6), (0, -17.2, 5.6), (0, -7.5, 3.6), (0, -7.5, 3.9), u, 46)
+    else:                             # ikkovi
         qoy(sirli, 1.8, -.5, -1.05); qoy(aziz, -1.8, -.5, 1.05, ogiz='hay')
-        kamera((0, -15, 6.5), (0, -11.5, 5.5), (0, -.5, 3.6), (0, -.5, 3.9), (a - T[9])/2.7, 42)
-    else:                             # eshik qulflanadi
-        ochiq = 1 - silliq((a - T[11])/.7)
-        u = silliq((a - T[11])/1.4)
-        qoy(aziz, -9.75, 5 + 4.5*u, math.pi, a, yur=1 if u < 1 else 0, ogiz='hay')
-        yop = a > T[11] + .9
-        qulf.hide_render = qulf2.hide_render = not yop
-        kamera((-5, -6, 7), (-7.5, 0, 5.8), (-9.75, 13, 4.3), (-9.2, 13, 4), (a - T[11])/3, 45, False)
+        for q in aziz['qol']:
+            for c in q.children: c.hide_render = True
+        kamera((0, -15, 6.5), (0, -11.5, 5.5), (0, -.5, 3.6), (0, -.5, 3.9), (a - T[10])/3.0, 42)
     eshik.rotation_euler = (0, 0, 1.65*ochiq)
-    # kapyushon yechilishi
-    k = silliq((a - T[7] - .5)/(T[8] - T[7] - .4))
-    ochildi = a >= T[7] and a < T[11]
-    k = k if ochildi else 0
+    k = silliq((a - T[8] - .4)/1.2) if a >= T[8] else 0
     for o in hamma(kap):
         o.hide_render = sirli['r'].hide_render or k >= .97
     kap.location = (0, 1.3*k, -.5*k + 1.6*math.sin(math.pi*k)*.5); kap.rotation_euler = (-1.0*k, 0, 0)
@@ -297,7 +319,7 @@ sc.render.image_settings.file_format = 'JPEG'; sc.render.image_settings.quality 
 
 def render(i):
     t = i/FPS; a = max(0, t - KECH)
-    if T[1] <= a < T[3]: return          # jurnal 2D chiziladi
+    if T[2] <= a < T[4]: return          # jurnal 2D chiziladi
     holat(a)
     sc.render.filepath = os.path.abspath('kadr/%05d.jpg' % i)
     bpy.ops.render.render(write_still=True)
