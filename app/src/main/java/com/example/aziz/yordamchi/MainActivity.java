@@ -26,6 +26,11 @@ import android.provider.Settings;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
+import android.app.AlertDialog;
+import org.json.JSONObject;
+import java.util.Locale;
 import android.telephony.SmsManager;
 import android.view.Gravity;
 import android.view.View;
@@ -53,7 +58,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     private static final int LABBAY = 0, BAJARAMAN = 1, QONGIROQ = 2, NIMA_YOZAY = 3, YUBORAYMI = 4,
             YUBORILDI = 5, BEKOR = 6, TOPILMADI = 7, QAYSI = 8, OCHYAPMAN = 9;
 
-    private enum Holat { BUYRUQ, SMS_MATNI, SMS_TASDIQ, TANLASH }
+    private enum Holat { BUYRUQ, SMS_MATNI, SMS_TASDIQ, TANLASH, TASDIQ, XABAR_MATNI }
 
     private static class Aloqa {
         final String nom, raqam;
@@ -74,6 +79,11 @@ public class MainActivity extends Activity implements RecognitionListener {
     private Aloqa smsKimga;
     private String smsMatni;
     private BroadcastReceiver smsNatija;
+    private Runnable tasdiqIshi;
+    private boolean geminidan;
+    private TextToSpeech tts;
+    private boolean ttsTayyor;
+    private Runnable ttsKeyin;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -97,13 +107,85 @@ public class MainActivity extends Activity implements RecognitionListener {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(smsNatija, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(smsNatija, f);
 
-        if (getIntent().getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 120);
+        tts = new TextToSpeech(this, st -> {
+            if (st != TextToSpeech.SUCCESS) return;
+            for (String til : new String[]{"uz", "tr"})
+                if (tts.setLanguage(new Locale(til)) >= TextToSpeech.LANG_AVAILABLE) { ttsTayyor = true; break; }
+        });
+        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+            @Override public void onStart(String id) { }
+            @Override public void onDone(String id) { h.post(() -> gapTugadi()); }
+            @Override public void onError(String id) { h.post(() -> gapTugadi()); }
+        });
+        kirishIshi(getIntent());
     }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (i.getBooleanExtra("tingla", false)) h.post(this::boshla);
+        kirishIshi(i);
+    }
+
+    private void kirishIshi(Intent i) {
+        String ilova = i.getStringExtra("ornat");
+        if (ilova != null) {
+            i.removeExtra("ornat");
+            h.postDelayed(() -> {
+                toxtat();
+                sora("«" + ilova + "» ni o'rnataymi?", () -> ekranda(x -> x.ornat()));
+            }, 250);
+        } else if (i.getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 120);
+    }
+
+    private void gapTugadi() {
+        Runnable r = ttsKeyin;
+        ttsKeyin = null;
+        shar.kuch = 0;
+        if (r != null) r.run();
+    }
+
+    /** telefon ovozi bilan o'qiydi (bo'lmasa jim), tugagach keyingi ish */
+    private void gapir(String matn, Runnable keyin) {
+        javob.setText(matn);
+        tugatOvoz();
+        ttsKeyin = keyin;
+        if (ttsTayyor) {
+            shar.kuch = 0.45f;
+            tts.speak(matn, TextToSpeech.QUEUE_FLUSH, null, "g");
+        } else h.postDelayed(this::gapTugadi, 300);
+    }
+
+    /** har bir ishdan oldin tasdiqlash (video boshqaruvidan tashqari) */
+    private void sora(String savol, Runnable ish) {
+        h.removeCallbacks(yopish);
+        holat = Holat.TASDIQ;
+        tasdiqIshi = ish;
+        tugmalar.removeAllViews();
+        tugmalar.addView(tugma("Ha", Color.rgb(30, 150, 90), v -> { toxtat(); tasdiqlandi(); }));
+        tugmalar.addView(tugma("Yo'q", Color.rgb(170, 50, 60), v -> { toxtat(); bekor(); }));
+        gapir(savol, this::tingla);
+    }
+
+    private void tasdiqlandi() {
+        Runnable r = tasdiqIshi;
+        tasdiqIshi = null;
+        holat = Holat.BUYRUQ;
+        tugmalar.removeAllViews();
+        if (r != null) r.run();
+    }
+
+    private interface Ekranda { void qil(TugmaXizmati x); }
+
+    /** yordamchini yopib, ortdagi ilovada ishni bajaradi */
+    private void ekranda(Ekranda e) {
+        TugmaXizmati x = TugmaXizmati.xizmat;
+        if (x == null) {
+            ayt("Avval ilovani ochib «Ovoz tugmalarini yoqish» orqali xizmatni yoqing.", -1, () -> tugadi(6000));
+            return;
+        }
+        toxtat();
+        if (panel) finish(); else moveTaskToBack(true);
+        x.keyinroq(() -> e.qil(x));
     }
 
     private boolean ruxsat(String r) { return checkSelfPermission(r) == PackageManager.PERMISSION_GRANTED; }
@@ -185,7 +267,19 @@ public class MainActivity extends Activity implements RecognitionListener {
         asos.addView(kirit);
         asos.addView(tugma("Ovoz tugmalarini yoqish", Color.rgb(45, 55, 110),
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        asos.addView(tugma("Suhbat kaliti (Gemini)", Color.rgb(45, 55, 110), v -> kalitSora()));
         setContentView(asos);
+    }
+
+    private void kalitSora() {
+        EditText e = new EditText(this);
+        e.setHint("API kalit (faqat shu telefonda saqlanadi)");
+        e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        new AlertDialog.Builder(this).setTitle("Gemini kaliti").setView(e)
+                .setPositiveButton("Saqlash", (d, w) -> getSharedPreferences("sozlama", MODE_PRIVATE)
+                        .edit().putString("kalit", e.getText().toString().trim()).apply())
+                .setNegativeButton("Bekor", null).show();
     }
 
     /** kichik panel: ekranning pastida, ortdagi ilova ko'rinib turadi */
@@ -308,6 +402,8 @@ public class MainActivity extends Activity implements RecognitionListener {
     private void toxtat() {
         h.removeCallbacksAndMessages(null);
         tugatOvoz();
+        ttsKeyin = null;
+        if (tts != null) tts.stop();
         if (tanigich != null) { tanigich.destroy(); tanigich = null; }
         shar.kuch = 0;
     }
@@ -325,12 +421,14 @@ public class MainActivity extends Activity implements RecognitionListener {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ");
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "uz-UZ");
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 600L);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 600L);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, sukut());
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, sukut());
         tanigich.startListening(i);
         holatYozuvi.setText("Tinglayapman…");
         rang(0.2f, 1f, 0.7f);
     }
+
+    private long sukut() { return holat == Holat.SMS_MATNI || holat == Holat.XABAR_MATNI ? 1500L : 800L; }
 
     @Override public void onResults(Bundle r) {
         ArrayList<String> l = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -362,8 +460,21 @@ public class MainActivity extends Activity implements RecognitionListener {
         String t = Matn.toza(asl);
         holatYozuvi.setText("Siz: " + asl);
         h.removeCallbacks(yopish);
-        if (t.matches("(.* )?(bekor|bekor qil|toxta)( .*)?") && holat != Holat.SMS_MATNI) { bekor(); return; }
+        boolean matnKutish = holat == Holat.SMS_MATNI || holat == Holat.XABAR_MATNI;
+        if (t.matches("(.* )?(bekor|bekor qil)( .*)?") && !matnKutish) { bekor(); return; }
+        geminidan = false;
         switch (holat) {
+            case TASDIQ:
+                if (t.matches("(ha|xa|xop|mayli|albatta|ok|qil|bajar|tasdiqlayman)( .*)?")) { tasdiqlandi(); return; }
+                if (t.matches("(yoq|kerak emas|toxta)( .*)?") || t.contains("yuborma") || t.contains("qilma")) { bekor(); return; }
+                if (t.split(" ").length < 2) { gapir("«Ha» yoki «yo'q» deng.", this::tingla); return; }
+                holat = Holat.BUYRUQ;   // boshqa buyruq aytildi
+                tugmalar.removeAllViews();
+                break;
+            case XABAR_MATNI:
+                if (t.equals("bekor") || t.equals("bekor qil")) { bekor(); return; }
+                xabarTasdiq(asl);
+                return;
             case SMS_MATNI:
                 if (t.equals("bekor") || t.equals("bekor qil")) { bekor(); return; }
                 smsMatni = asl;
@@ -403,6 +514,9 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     private void buyruq(String t, String asl) {
         tugmalar.removeAllViews();
+        t = togirla(t);
+        if (videoBuyrugi(t)) return;
+        if (ekranBuyrugi(t)) return;
         boolean sms = t.matches(".*\\b(sms|esemes|smsni|xabar|xat)\\b.*");
         boolean qil = !sms && (t.matches(".*(telefon qil|telefon qiling|qongiroq|qongiroq qil|chaqir|raqamini ter|nomer ter).*"));
         if (sms || qil) {
@@ -411,17 +525,138 @@ public class MainActivity extends Activity implements RecognitionListener {
             return;
         }
         if (t.matches("(telefon|telefonni) och.*|.*och (telefon|telefonni)")) {
-            bajar("Telefon ochilyapti", BAJARAMAN, () -> yur(new Intent(Intent.ACTION_DIAL)));
+            sora("Telefonni ochaymi?", () -> bajar("Telefon ochilyapti", BAJARAMAN, () -> yur(new Intent(Intent.ACTION_DIAL))));
             return;
         }
-        if (t.matches(".*\\b(och|oching|ochib ber|ishga tushir|kir)\\b.*")) {
-            String nom = t.replaceAll("\\b(och|oching|ochib ber|ishga tushir|kir|ilovasini|ilovani|dasturini|menga|iltimos)\\b", " ")
+        if (t.matches(".*\\b(och|oching|ochib ber|ishga tushir|kir|kirgin)\\b.*")) {
+            boolean kir = t.matches(".*\\b(kir|kirgin)\\b.*");
+            boolean chat = t.matches(".*\\b(ekrandagi|chat\\w*|yozishma\\w*)\\b.*");
+            String nom = t.replaceAll("\\b(ekrandagi|chat\\w*|yozishma\\w*|kirgin|och|oching|ochib ber|ishga tushir|kir|ilovasini|ilovani|dasturini|menga|iltimos)\\b", " ")
                     .replaceAll("\\s+", " ").trim();
             if (nom.endsWith("ni") || nom.endsWith("ga")) nom = nom.substring(0, nom.length() - 2).trim();
+            if (chat || (kir && TugmaXizmati.chatIlovasi() && !ilovami(nom))) {
+                String ism = nom.replaceAll("(ning|ni|ga)$", "").trim();
+                if (!ism.isEmpty()) {
+                    sora("«" + ism + "» chatiga kiraymi?", () -> ekranda(x -> x.chatOch(ism)));
+                    return;
+                }
+            }
             ilovaOch(nom);
             return;
         }
-        ayt("Tushunmadim: " + asl, TOPILMADI, () -> tugadi(5000));
+        notanish(asl);
+    }
+
+    /** nutq tanishdagi tez-tez xatolarni to'g'rilaydi */
+    private String togirla(String t) {
+        return t.replaceAll("\\b(istagiram|istagram|instagramm)(\\w*)", "instagram$2")
+                .replaceAll("\\b(yutub|yutib|yutup|you tube|yu tub)(\\w*)", "youtube$2")
+                .replaceAll("\\b(pley market|plemarket|playmarket|ple market|play markit|plei market)(\\w*)", "play market$2")
+                .replaceAll("\\bpavuza\\b", "pauza")
+                .replaceAll("\\b(simaylik|smaylig|simayl|smayl)(\\w*)", "smaylik$2")
+                .replaceAll("\\bhabar", "xabar");
+    }
+
+    private boolean videoBuyrugi(String t) {
+        String v = t.replaceAll("\\b(video|vidyo|videoni|vidyoni|videoga|vidyoga|reels|rilsni|iltimos|qil|qiling|yubor|ber|bos|bosib|et|unga|shu|buni)\\b", " ")
+                .replaceAll("\\s+", " ").trim();
+        String nima = null;
+        if (v.matches("keyingi(si|siga|sini)?|otkaz|otkazib|otkazvor|otkazvoring|keyingisiga ot")) nima = "keyingi";
+        else if (v.matches("oldingi(si|siga|sini)?|avvalgi(si|siga|sini)?")) nima = "oldingi";
+        else if (v.matches("pauza|toxta|toxtat|toxtatib tur|stop")) nima = "pauza";
+        else if (v.matches("davom|davom ettir|play|yurgiz") || (t.matches(".*(video|vidyo).*") && v.equals("qoy"))) nima = "davom";
+        else if (v.matches("layk|like|yurakcha")) nima = "layk";
+        else if (v.matches("orqaga|orqaga qayt|ortga")) nima = "orqaga";
+        else if (v.matches("bosh ekran|bosh ekranga|uy ekrani|asosiy ekran")) nima = "uy";
+        if (nima == null) return false;
+        final String n = nima;
+        ekranda(x -> x.video(n));
+        return true;
+    }
+
+    private boolean ekranBuyrugi(String t) {
+        boolean chat = TugmaXizmati.chatIlovasi();
+        if (t.matches(".*\\bovozli (xabar|sms|xat)\\b.*")) {
+            Matcher m = Pattern.compile("(\\d+) ?(soniya|sekund)").matcher(t);
+            int s = m.find() ? Math.max(2, Math.min(30, Integer.parseInt(m.group(1)))) : 7;
+            sora("Ovozli xabar yuboraymi? «Ha» desangiz, titraganda gapiring (" + s + " soniya).",
+                    () -> ekranda(x -> x.ovozliXabar(s)));
+            return true;
+        }
+        if (t.matches(".*(smaylik|emoji|stiker).*")) {
+            String e = t.matches(".*(kulib|jilmay).*") ? "\uD83D\uDE0A" : t.matches(".*(kul|xaxa).*") ? "\uD83D\uDE02"
+                    : t.matches(".*(yurak|sevgi).*") ? "\u2764\uFE0F" : t.matches(".*(xafa|yigla).*") ? "\uD83D\uDE22"
+                    : t.matches(".*(layk|barmoq).*") ? "\uD83D\uDC4D" : "\uD83D\uDE0A";
+            xabarTasdiq(e);
+            return true;
+        }
+        boolean market = t.contains("play market") || t.matches(".*\\b(yukla|yuklab|skachat|ornatib|ornat)\\b.*")
+                || TugmaXizmati.paket.equals("com.android.vending") && t.matches(".*\\b(torti|tort)\\b.*");
+        if (market && !(t.matches(".*\\bmarket\\w* (och|kir)\\b.*"))) {
+            String n = t.replaceAll("\\b(play|market\\w*|yuklab|yukla|skachat|qil|ornatib|ornat|torti|tort|ber|menga|iltimos|olib|ilovasini|ilovani|oyinini|degan)\\b", " ")
+                    .replaceAll("\\s+", " ").trim().replaceAll("ni$", "");
+            if (n.isEmpty()) return false;
+            sora("Play Marketdan «" + n + "» ni qidiraymi?", () -> ekranda(x -> x.market(n)));
+            return true;
+        }
+        if (t.matches(".*\\b(qoy|qoyib|qoyvor|qoying)\\b.*") || t.contains("youtube") && t.matches(".*\\b(top|qidir)\\b.*")) {
+            String n = t.replaceAll("\\b(youtube\\w*|qoyib|qoy|qoyvor|qoying|ber|menga|iltimos|top|qidir|videoni|vidyoni|video|vidyo)\\b", " ")
+                    .replaceAll("\\s+", " ").trim().replaceAll("(ni|ga)$", "").trim();
+            if (n.isEmpty()) return false;
+            sora("YouTube'da «" + n + "» ni qo'yaymi?", () -> ekranda(x -> x.youtube(n)));
+            return true;
+        }
+        boolean yozsin = chat && !t.matches(".*\\b(sms|esemes|smsni)\\b.*")
+                && (t.matches("(xabar|xat) (yoz|yubor|tashla|jonat)\\b.*") || t.matches("(yoz|yozgin)\\b.*") || t.matches(".*\\bdeb (yoz|yubor|tashla|jonat)\\b.*")
+                || t.matches(".*\\b(xabar|xat) (yoz|yubor|tashla)$"));
+        if (yozsin) {
+            String n = t.matches(".*\\bdeb (yoz|yubor|tashla|jonat).*") ? t.replaceAll("\\bdeb (yoz|yubor|tashla|jonat).*", "")
+                    : t.replaceAll("^(xabar |xat )?(yoz|yozgin|yubor|tashla|jonat)\\b", "").replaceAll("\\b(xabar|xat) (yoz|yubor|tashla)$", "");
+            n = n.replaceAll("^(xabar|xat) ", "").trim();
+            if (n.isEmpty()) {
+                holat = Holat.XABAR_MATNI;
+                gapir("Nima deb yozay?", this::tingla);
+            } else xabarTasdiq(n);
+            return true;
+        }
+        return false;
+    }
+
+    private void xabarTasdiq(String matn) {
+        sora("Shu chatga «" + matn + "» yuboraymi?", () -> ekranda(x -> x.xabarYoz(matn)));
+    }
+
+    private boolean ilovami(String nom) {
+        PackageManager pm = getPackageManager();
+        for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0))
+            if (Matn.oxshash(nom, r.loadLabel(pm).toString()) >= 0.85) return true;
+        return false;
+    }
+
+    /** buyruq tanilmadi: Gemini to'g'rilaydi yoki suhbatlashadi */
+    private void notanish(String asl) {
+        String kalit = getSharedPreferences("sozlama", MODE_PRIVATE).getString("kalit", "");
+        if (kalit.isEmpty() || geminidan) {
+            ayt("Tushunmadim: " + asl + (kalit.isEmpty() ? "\n(Suhbat uchun ilovada Gemini kalitini kiriting)" : ""),
+                    TOPILMADI, () -> tugadi(5000));
+            return;
+        }
+        holatYozuvi.setText("O'ylayapman…");
+        new Thread(() -> {
+            JSONObject j = Suhbat.sora(kalit, asl);
+            h.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                String b = j.optString("buyruq"), javobi = j.optString("javob");
+                if (!b.isEmpty()) {
+                    geminidan = true;
+                    holatYozuvi.setText("Tushundim: " + b);
+                    buyruq(Matn.toza(b), b);
+                } else if (!javobi.isEmpty()) {
+                    holat = Holat.BUYRUQ;
+                    gapir(javobi, this::tingla);   // suhbat davom etadi
+                } else ayt(j.optString("xato", "Tushunmadim"), -1, () -> tugadi(5000));
+            });
+        }).start();
     }
 
     private void yur(Intent i) {
@@ -443,7 +678,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         else if (izla.startsWith("galere")) tayyor = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_GALLERY);
         if (tayyor != null) {
             final Intent i = tayyor;
-            bajar(nom + " ochilyapti", BAJARAMAN, () -> yur(i));
+            sora(nom + " ochaymi?", () -> bajar(nom + " ochilyapti", BAJARAMAN, () -> yur(i)));
             return;
         }
         PackageManager pm = getPackageManager();
@@ -484,7 +719,9 @@ public class MainActivity extends Activity implements RecognitionListener {
             tugmalar.addView(tugma(l1, Color.rgb(45, 90, 200), v -> {
                 getSharedPreferences("esda", MODE_PRIVATE).edit().putString(izla, p).apply();
                 tugmalar.removeAllViews();
-                paketOch(p, l1);
+                toxtat();
+                Intent o = pm.getLaunchIntentForPackage(p);
+                if (o != null) bajar(l1 + " ochilyapti", BAJARAMAN, () -> yur(o));
             }));
         }
     }
@@ -492,7 +729,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     private void paketOch(String paket, String nom) {
         Intent ochish = getPackageManager().getLaunchIntentForPackage(paket);
         if (ochish == null) { ayt("Ocholmadim.", TOPILMADI, () -> tugadi(3000)); return; }
-        bajar(nom + " ochilyapti", BAJARAMAN, () -> yur(ochish));
+        sora(nom + "ni ochaymi?", () -> bajar(nom + " ochilyapti", BAJARAMAN, () -> yur(ochish)));
     }
 
     private List<Aloqa> kontaktlar() {
@@ -586,11 +823,11 @@ public class MainActivity extends Activity implements RecognitionListener {
             ayt(a.nom + " ga nima deb yozay?", NIMA_YOZAY, this::tingla);
             return;
         }
-        bajar(a.nom + " ga qo'ng'iroq qilyapman", QONGIROQ, () -> {
+        sora(a.nom + " (" + a.raqam + ") ga qo'ng'iroq qilaymi?", () -> bajar(a.nom + " ga qo'ng'iroq qilyapman", QONGIROQ, () -> {
             String qayerga = "tel:" + Uri.encode(a.raqam);
             boolean mumkin = ruxsat(Manifest.permission.CALL_PHONE);
             yur(new Intent(mumkin ? Intent.ACTION_CALL : Intent.ACTION_DIAL, Uri.parse(qayerga)));
-        });
+        }));
     }
 
     private void tasdiqSora() {
@@ -638,6 +875,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
     @Override protected void onDestroy() {
         toxtat();
+        if (tts != null) tts.shutdown();
         unregisterReceiver(smsNatija);
         if (ochiq == this) ochiq = null;
         super.onDestroy();
