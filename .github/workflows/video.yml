@@ -1,0 +1,22 @@
+name: Video
+on: push
+permissions:
+  contents: read
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install pillow numpy
+      - name: Ovoz
+        run: |
+          curl -fsS -o a0.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/i1kzkIOWGGAA3ZVKdRC2/muLyFOrtgAXP60q7xzET/content.mp3?Expires=1798498800&KeyName=assets-cdn-key-1&Signature=rDLSh36_0AoLxYdvYg2T1Z1spaA='
+          curl -fsS -o a1.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/Yb7qeSxBR3heccLYoqv6/mmrbF2SsnJXe7PHz5wT0/content.mp3?Expires=1798498800&KeyName=assets-cdn-key-1&Signature=VSHO-JJh7RQWnQHMxgkaSeQ96ZE='
+          curl -fsS -o a2.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/KV0aOckIPAkvKJMOvXOz/slB2wo4KTtRNUBxwkj6f/content.mp3?Expires=1798498800&KeyName=assets-cdn-key-1&Signature=-JAET70k5098It7JvC60ns_2nKQ='
+          curl -fsS -o a3.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/STfaY4bzlex0QjNqIHyq/yXYLW3y8H6csK0DWBFmZ/content.mp3?Expires=1798498800&KeyName=assets-cdn-key-1&Signature=wxA2s7TxIBEe3Np7g-ASGte7Vf0='
+          curl -fsS -o a4.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/7WhiezK7KT01hY0wlxXY/3bxfSO83gTpwRGYSo7QF/content.mp3?Expires=1798498800&KeyName=assets-cdn-key-1&Signature=IjY7sV_EOA4d3CcHlQveXZjR-qY='
+      - run: python3 m.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chumoli-2qism
+          path: chumoli-2qism.mp4
