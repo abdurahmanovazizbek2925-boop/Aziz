@@ -1,0 +1,16 @@
+name: Video
+on: push
+permissions:
+  contents: read
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q pillow numpy
+      - run: curl -fsSL -o ovoz.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/n8Vs01RxMMnRBn6Xbpa6/IjHHUUFOBSpeJSL18FqV/content.mp3?Expires=1798520400&KeyName=assets-cdn-key-1&Signature=GGtq3NzaODi7b6kjDmeDvEjVbyw='
+      - run: python3 m3.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chumoli-3qism
+          path: chumoli-3qism.mp4
