@@ -1,0 +1,40 @@
+name: Video
+on: push
+permissions:
+  contents: read
+jobs:
+  kadr:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        qism: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgl1 libxkbcommon0
+      - run: pip install -q bpy==5.3.1
+      - run: mkdir kadr && python3 r.py ${{ matrix.qism }} 16 > log.txt || (tail -50 log.txt; exit 1)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kadr-${{ matrix.qism }}
+          path: kadr
+          retention-days: 1
+  video:
+    needs: kadr
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: kadr-*
+          path: kadr
+          merge-multiple: true
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q pillow numpy
+      - run: curl -fsSL -o ovoz.mp3 'https://elevenlabsusercontent.com/database/workspace/268422a4b99d4408abfcc397e2407af7/content_generation/7I8hzZMMq51I2CRmCbf1/bkEhxCAm3unNrYUifz0t/content.mp3?Expires=1798531200&KeyName=assets-cdn-key-1&Signature=SdNXWzJfCAztsx9NwGFa1rs0rlQ='
+      - run: python3 f.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tuxum-2qism
+          path: tuxum-2qism.mp4
