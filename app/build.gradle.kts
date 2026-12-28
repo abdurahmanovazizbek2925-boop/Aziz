@@ -6,10 +6,10 @@ android {
     namespace = "com.example.aziz.yordamchi"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.example.aziz.yordamchi"
+        applicationId = "com.example.aziz.yordamchi2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 3
+        versionCode = 4
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         versionName = "1.0"
     }
