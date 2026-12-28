@@ -12,7 +12,7 @@ import java.net.URL;
 final class Suhbat {
     private static final JSONArray tarix = new JSONArray();
 
-    private static final String QOIDA = "Sen AI Aziz ismli o'zbekcha ovozli yordamchisan. Gap ovozdan tanilgan va xato bo'lishi mumkin. "
+    private static final String QOIDA = "Sen o'zbekcha ovozli yordamchisan. Gap ovozdan tanilgan va xato bo'lishi mumkin. "
             + "Faqat JSON qaytar. Agar bu telefonga buyruq bo'lsa, xatosini to'g'rilab shu shakllardan biriga keltir: "
             + "{\"buyruq\":\"...\"}. Shakllar: 'X och', 'X ga telefon qil', 'X ga sms yoz MATN', 'X ga kir', 'xabar yoz MATN', "
             + "'ovozli xabar yubor', 'kulib turgan smaylik yubor', 'youtubedan X qoyib ber', 'play marketdan X yukla', "
@@ -20,14 +20,14 @@ final class Suhbat {
             + "Aks holda oddiy suhbat: {\"javob\":\"...\"} - o'zbekcha, qisqa, 1-3 gap.";
 
     /** natija: {"buyruq":..} yoki {"javob":..}; xato bo'lsa {"xato":..} */
-    static JSONObject sora(String kalit, String gap) {
+    static JSONObject sora(String kalit, String gap, String uslub) {
         try {
             JSONObject men = xabar("user", gap);
             JSONArray c = new JSONArray();
             synchronized (tarix) { for (int i = 0; i < tarix.length(); i++) c.put(tarix.get(i)); }
             c.put(men);
             JSONObject tana = new JSONObject()
-                    .put("system_instruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", QOIDA))))
+                    .put("system_instruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", QOIDA + " " + uslub))))
                     .put("contents", c)
                     .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
             HttpURLConnection u = (HttpURLConnection) new URL(

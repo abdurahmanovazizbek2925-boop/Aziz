@@ -84,6 +84,36 @@ public class MainActivity extends Activity implements RecognitionListener {
     private TextToSpeech tts;
     private boolean ttsTayyor;
     private Runnable ttsKeyin;
+    private List<String> taxminlar = new ArrayList<>();
+    private static int ochiqlar;
+
+    private static final String HA = "(ha|xa|xop|mayli|albatta|ok|boladi|qil|bajar|tasdiqlayman|tasdiqlayapman|tasdiq)( .*)?";
+    private static final String YOQ = "(yoq|emas|kerak emas|tasdiqlamayman|tasdiqlamiman|toxta|bekor)( .*)?";
+
+    /** 1 = ha, -1 = yo'q, 0 = tushunilmadi (hamma taxminlar tekshiriladi) */
+    private int javobTuri(String t) {
+        ArrayList<String> l = new ArrayList<>();
+        l.add(t);
+        for (String x : taxminlar) l.add(Matn.toza(x));
+        for (String x : l) {
+            if (x.matches(YOQ) || x.contains("yuborma") || x.contains("qilma")) return -1;
+            if (x.matches(HA) || x.contains("yubor")) return 1;
+        }
+        return 0;
+    }
+
+    private Tanishuv.Odam kim() { return Tanishuv.odam(this); }
+
+    @Override protected void onStart() {
+        super.onStart();
+        ochiqlar++;
+        Quloq.band(true);
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        if (--ochiqlar <= 0) { ochiqlar = 0; Quloq.band(false); }
+    }
 
     @Override
     protected void onCreate(Bundle b) {
@@ -95,6 +125,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         for (String r : new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_CONTACTS,
                 Manifest.permission.CALL_PHONE, Manifest.permission.SEND_SMS})
             if (!ruxsat(r)) kerak.add(r);
+        if (Build.VERSION.SDK_INT >= 33 && !ruxsat("android.permission.POST_NOTIFICATIONS")) kerak.add("android.permission.POST_NOTIFICATIONS");
         if (!kerak.isEmpty()) requestPermissions(kerak.toArray(new String[0]), 1);
 
         smsNatija = new BroadcastReceiver() {
@@ -118,6 +149,7 @@ public class MainActivity extends Activity implements RecognitionListener {
             @Override public void onError(String id) { h.post(() -> gapTugadi()); }
         });
         kirishIshi(getIntent());
+        if (!panel && !kim().bor) startActivity(new Intent(this, Tanishuv.class));
     }
 
     @Override
@@ -135,6 +167,11 @@ public class MainActivity extends Activity implements RecognitionListener {
                 sora("«" + ilova + "» ni o'rnataymi?", () -> ekranda(x -> x.ornat()));
             }, 250);
         } else if (i.getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 120);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int kod, String[] r, int[] n) {
+        Quloq.boshla(this);
     }
 
     private void gapTugadi() {
@@ -163,7 +200,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         tugmalar.removeAllViews();
         tugmalar.addView(tugma("Ha", Color.rgb(30, 150, 90), v -> { toxtat(); tasdiqlandi(); }));
         tugmalar.addView(tugma("Yo'q", Color.rgb(170, 50, 60), v -> { toxtat(); bekor(); }));
-        gapir(savol, this::tingla);
+        gapir(savol + " Tasdiqlaysizmi: ha yoki yo'q?", this::tingla);
     }
 
     private void tasdiqlandi() {
@@ -216,7 +253,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         asos.setPadding(dp(16), dp(36), dp(16), dp(16));
 
         TextView sarlavha = new TextView(this);
-        sarlavha.setText("AI Aziz");
+        sarlavha.setText(Quloq.ism(this));
         sarlavha.setTextColor(Color.WHITE);
         sarlavha.setTextSize(26);
         sarlavha.setGravity(Gravity.CENTER);
@@ -267,6 +304,8 @@ public class MainActivity extends Activity implements RecognitionListener {
         asos.addView(kirit);
         asos.addView(tugma("Ovoz tugmalarini yoqish", Color.rgb(45, 55, 110),
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        asos.addView(tugma("Ma'lumotlarim va yordamchi ismi", Color.rgb(45, 55, 110),
+                v -> startActivity(new Intent(this, Tanishuv.class))));
         asos.addView(tugma("Suhbat kaliti (Gemini)", Color.rgb(45, 55, 110), v -> kalitSora()));
         setContentView(asos);
     }
@@ -393,7 +432,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         toxtat();
         holat = Holat.BUYRUQ;
         tugmalar.removeAllViews();
-        javob.setText("Gapiring");
+        javob.setText(kim().bor ? "Eshitaman, " + kim().ism : "Gapiring");
         android.os.Vibrator v = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
         if (v != null) v.vibrate(40);
         tingla();
@@ -420,7 +459,8 @@ public class MainActivity extends Activity implements RecognitionListener {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ");
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "uz-UZ");
-        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+        i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 8);
+        i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, sukut());
         i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, sukut());
         tanigich.startListening(i);
@@ -428,7 +468,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         rang(0.2f, 1f, 0.7f);
     }
 
-    private long sukut() { return holat == Holat.SMS_MATNI || holat == Holat.XABAR_MATNI ? 1500L : 800L; }
+    private long sukut() { return holat == Holat.SMS_MATNI || holat == Holat.XABAR_MATNI ? 1400L : 600L; }
 
     @Override public void onResults(Bundle r) {
         ArrayList<String> l = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
@@ -450,13 +490,21 @@ public class MainActivity extends Activity implements RecognitionListener {
     @Override public void onBeginningOfSpeech() { }
     @Override public void onBufferReceived(byte[] b) { }
     @Override public void onEndOfSpeech() { holatYozuvi.setText("O'ylayapman…"); }
-    @Override public void onPartialResults(Bundle b) { }
+    @Override public void onPartialResults(Bundle b) {
+        if (holat != Holat.TASDIQ && holat != Holat.SMS_TASDIQ) return;
+        ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        if (l == null || l.isEmpty() || !Matn.toza(l.get(0)).matches("ha|xa|yoq")) return;
+        if (tanigich != null) { tanigich.destroy(); tanigich = null; }
+        shar.kuch = 0;
+        qabul(l);
+    }
     @Override public void onEvent(int t, Bundle b) { }
 
     // ---------------- buyruqlar ----------------
 
     private void qabul(List<String> l) {
         String asl = l.get(0);
+        taxminlar = l;
         String t = Matn.toza(asl);
         holatYozuvi.setText("Siz: " + asl);
         h.removeCallbacks(yopish);
@@ -465,8 +513,8 @@ public class MainActivity extends Activity implements RecognitionListener {
         geminidan = false;
         switch (holat) {
             case TASDIQ:
-                if (t.matches("(ha|xa|xop|mayli|albatta|ok|qil|bajar|tasdiqlayman)( .*)?")) { tasdiqlandi(); return; }
-                if (t.matches("(yoq|kerak emas|toxta)( .*)?") || t.contains("yuborma") || t.contains("qilma")) { bekor(); return; }
+                if (javobTuri(t) > 0) { tasdiqlandi(); return; }
+                if (javobTuri(t) < 0) { bekor(); return; }
                 if (t.split(" ").length < 2) { gapir("«Ha» yoki «yo'q» deng.", this::tingla); return; }
                 holat = Holat.BUYRUQ;   // boshqa buyruq aytildi
                 tugmalar.removeAllViews();
@@ -481,8 +529,8 @@ public class MainActivity extends Activity implements RecognitionListener {
                 tasdiqSora();
                 return;
             case SMS_TASDIQ:
-                if (t.matches("(ha|xa|xop|mayli|albatta)( .*)?") || t.contains("yubor") && !t.contains("yuborma")) yubor();
-                else if (t.matches("(yoq|yuborma|kerak emas)( .*)?") || t.contains("yuborma")) bekor();
+                if (javobTuri(t) > 0) yubor();
+                else if (javobTuri(t) < 0) bekor();
                 else ayt("«Ha» yoki «yo'q» deng.", YUBORAYMI, this::tingla);
                 return;
             case TANLASH: {
@@ -642,8 +690,9 @@ public class MainActivity extends Activity implements RecognitionListener {
             return;
         }
         holatYozuvi.setText("O'ylayapman…");
+        final String uslub = Tanishuv.uslub(this);
         new Thread(() -> {
-            JSONObject j = Suhbat.sora(kalit, asl);
+            JSONObject j = Suhbat.sora(kalit, asl, uslub);
             h.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 String b = j.optString("buyruq"), javobi = j.optString("javob");
@@ -776,15 +825,25 @@ public class MainActivity extends Activity implements RecognitionListener {
             tanlandi(new Aloqa(r, r));
             return;
         }
-        String nom = t.replaceAll("\\b(sms|esemes|smsni|xabar|xat|yoz|yozing|yubor|jonat|telefon|qil|qiling|qongiroq|chaqir|menga|iltimos|raqamiga|raqamini|raqamni|nomeriga|ter|nomer)\\b", " ")
-                .replaceAll("\\s+", " ").trim();
+        String nom = ismAjrat(t);
         if (nom.isEmpty()) { ayt("Kimga? Ismi bilan qayta ayting.", -1, this::tingla); return; }
         // "Aliga", "onamga", "Sardorning"
-        String qisqa = nom.replaceAll("(ning nomeriga|ning|ga|ka|qa)$", "").trim();
+        String qisqa = kelishiksiz(nom);
+        ArrayList<String> ismlar = new ArrayList<>();
+        ismlar.add(qisqa);
+        ismlar.add(nom);
+        for (String x : taxminlar) {
+            String y = Matn.toza(x);
+            if (smsUchun) y = y.replaceAll("\\b(yoz|yubor|jonat)\\b.*$", "");
+            String n = kelishiksiz(ismAjrat(y));
+            if (!n.isEmpty()) ismlar.add(n);
+        }
         List<Aloqa> mos = new ArrayList<>();
         for (Aloqa a : kontaktlar()) {
-            a.ball = Math.max(Matn.oxshash(qisqa, a.nom), Matn.oxshash(nom, a.nom));
-            if (a.ball >= 0.6) mos.add(a);
+            a.ball = 0;
+            for (int i = 0; i < ismlar.size(); i++)
+                a.ball = Math.max(a.ball, Matn.oxshash(ismlar.get(i), a.nom) - (i > 1 ? 0.02 : 0));
+            if (a.ball >= 0.58) mos.add(a);
         }
         Collections.sort(mos, (x, y) -> Double.compare(y.ball, x.ball));
         if (!mos.isEmpty()) {
@@ -795,6 +854,13 @@ public class MainActivity extends Activity implements RecognitionListener {
         }
         tanlovYoki(mos, "Kontaktlarda «" + qisqa + "» topilmadi");
     }
+
+    private static String ismAjrat(String t) {
+        return t.replaceAll("\\b(sms|esemes|smsni|xabar|xat|yoz|yozing|yubor|jonat|telefon|qil|qiling|qongiroq|chaqir|menga|iltimos|raqamiga|raqamini|raqamni|nomeriga|ter|nomer)\\b", " ")
+                .replaceAll("\\s+", " ").trim();
+    }
+
+    private static String kelishiksiz(String n) { return n.replaceAll("(ning nomeriga|ning|ga|ka|qa|ni)$", "").trim(); }
 
     private void tanlovYoki(List<Aloqa> mos, String yoq) {
         if (mos.isEmpty()) { holat = Holat.BUYRUQ; ayt(yoq, TOPILMADI, () -> tugadi(5000)); return; }
@@ -835,7 +901,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         tugmalar.removeAllViews();
         tugmalar.addView(tugma("Ha, yubor", Color.rgb(30, 150, 90), v -> { toxtat(); yubor(); }));
         tugmalar.addView(tugma("Yo'q", Color.rgb(170, 50, 60), v -> { toxtat(); bekor(); }));
-        ayt(smsKimga.nom + " (" + smsKimga.raqam + ")\n«" + smsMatni + "»\nYuboraymi?", YUBORAYMI, this::tingla);
+        ayt(smsKimga.nom + " (" + smsKimga.raqam + ")\n«" + smsMatni + "»\nTasdiqlaysizmi: ha yoki yo'q?", YUBORAYMI, this::tingla);
     }
 
     private void yubor() {
@@ -867,7 +933,11 @@ public class MainActivity extends Activity implements RecognitionListener {
         ayt("Xo'p, o'chyapman", OCHYAPMAN, this::finishAndRemoveTask);
     }
 
-    @Override protected void onResume() { super.onResume(); shar.onResume(); }
+    @Override protected void onResume() {
+        super.onResume();
+        shar.onResume();
+        Quloq.boshla(this);
+    }
     @Override protected void onPause() {
         super.onPause();
         shar.onPause();

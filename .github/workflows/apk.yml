@@ -26,6 +26,13 @@ jobs:
           key: ovoz-v1
       - if: steps.ovoz.outputs.cache-hit != 'true'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && bash ovoz.sh
+      - name: Ism eshitish modeli (oflayn)
+        run: |
+          curl -fsSL -o m.zip https://alphacephei.com/vosk/models/vosk-model-small-uz-0.22.zip
+          unzip -q m.zip
+          mkdir -p app/src/main/assets
+          mv vosk-model-small-uz-0.22 app/src/main/assets/model-uz
+          echo uz-022 > app/src/main/assets/model-uz/uuid
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:

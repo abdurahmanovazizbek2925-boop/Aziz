@@ -66,12 +66,14 @@ public class TugmaXizmati extends AccessibilityService {
             if (past == 3) {
                 past = 0;
                 if (MainActivity.ochiq != null) MainActivity.ochiq.ochir();
+                else xabarBer("Yordamchi o'chdi");
+                stopService(new Intent(this, Quloq.class));
             }
         }
         return false; // ovoz balandligi odatdagidek o'zgaradi
     }
 
-    private void panel(Intent i) {
+    void panel(Intent i) {
         i.setClass(this, PanelActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         startActivity(i);
@@ -83,7 +85,7 @@ public class TugmaXizmati extends AccessibilityService {
     }
 
     /** panel yopilguncha kutib, keyin bajaradi */
-    void keyinroq(Runnable r) { h.postDelayed(r, 900); }
+    void keyinroq(Runnable r) { h.postDelayed(r, 500); }
 
     private void xabarBer(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
@@ -152,25 +154,45 @@ public class TugmaXizmati extends AccessibilityService {
     // ---------------- chat ----------------
 
     void chatOch(String ism) {
-        urin(0, 8, 800, n -> {
-            AccessibilityNodeInfo eng = null;
-            double ball = 0.74;
-            for (AccessibilityNodeInfo x : qidir(x -> !x.isEditable() && !yozuv(x).isEmpty())) {
-                for (String qator : yozuv(x).split("[\n,]")) {
-                    if (qator.length() > 40) continue;
-                    String q = Matn.toza(qator);
-                    double b = q.startsWith(ism) ? (q.equals(ism) ? 1 : 0.9) : Matn.oxshash(ism, q);
-                    if (b > ball) { ball = b; eng = x; }
-                }
-            }
+        urin(0, 9, 600, n -> {
+            AccessibilityNodeInfo eng = engMos(ism, n >= 4);
             if (eng != null) { bos(eng); return true; }
             if (n == 1 && paket.contains("instagram")) {   // avval xabarlar bo'limini ochamiz
-                List<AccessibilityNodeInfo> d = qidir(x -> Matn.toza(yozuv(x))
+                List<AccessibilityNodeInfo> d = qidir(y -> Matn.toza(yozuv(y))
                         .matches("(direct|direct messages|messenger|messages|message|xabarlar)( .*)?"));
                 if (!d.isEmpty()) bos(d.get(0));
-            } else if (n >= 3) surish(boyi() * 0.75f, boyi() * 0.35f);
+            } else if (n == 2) {                            // pastga surmasdan qidiruvdan topamiz
+                List<AccessibilityNodeInfo> q = qidir(y -> Matn.toza(yozuv(y))
+                        .matches("(search|qidirish|qidiruv|izlash|poisk)( .*)?"));
+                if (!q.isEmpty()) bos(q.get(0));
+            } else if (n == 3) {
+                AccessibilityNodeInfo joy = yozishJoyi();
+                if (joy != null) {
+                    Bundle b = new Bundle();
+                    b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, ism);
+                    joy.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+                    joy.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+                }
+            }
             return false;
-        }, "Ekranda «" + ism + "» topilmadi");
+        }, "«" + ism + "» topilmadi");
+    }
+
+    /** ekrandagi nomlardan eng o'xshashi; yozish maydoni hisobga olinmaydi */
+    private AccessibilityNodeInfo engMos(String ism, boolean qidiruvda) {
+        AccessibilityNodeInfo eng = null;
+        double ball = qidiruvda ? 0.62 : 0.72;
+        for (AccessibilityNodeInfo y : qidir(z -> !z.isEditable() && !yozuv(z).isEmpty())) {
+            if (joy(y).height() > boyi() / 3) continue;
+            for (String qator : yozuv(y).split("[\n,.:]")) {
+                String q = Matn.toza(qator);
+                if (q.isEmpty()) continue;
+                if (q.length() > 40) q = q.substring(0, 40);
+                double b = q.equals(ism) ? 1 : q.startsWith(ism) ? 0.92 : Matn.oxshash(ism, q);
+                if (b > ball) { ball = b; eng = y; }
+            }
+        }
+        return eng;
     }
 
     private AccessibilityNodeInfo yozishJoyi() {

@@ -20,6 +20,9 @@
     </queries>
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application android:allowBackup="false" android:label="AI Aziz" android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
@@ -33,6 +36,8 @@
         <activity android:name=".PanelActivity" android:exported="false" android:launchMode="singleTask"
             android:taskAffinity="" android:excludeFromRecents="true" android:theme="@style/Panel"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden" />
+        <activity android:name=".Tanishuv" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <service android:name=".Quloq" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".TugmaXizmati" android:exported="true"
             android:label="AI Aziz: ovoz tugmalari"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

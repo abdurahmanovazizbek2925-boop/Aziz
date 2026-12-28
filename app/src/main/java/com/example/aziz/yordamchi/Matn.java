@@ -42,7 +42,7 @@ final class Matn {
         return eng;
     }
 
-    private static double nisbat(String a, String b) {
+    static double nisbat(String a, String b) {
         int[] oldin = new int[b.length() + 1], hozir = new int[b.length() + 1];
         for (int j = 0; j <= b.length(); j++) oldin[j] = j;
         for (int i = 1; i <= a.length(); i++) {
