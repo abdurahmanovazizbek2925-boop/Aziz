@@ -1,7 +1,7 @@
 import bpy, bmesh, math, random, sys, os
 from mathutils import Vector, noise
 
-FPS, SEK, K = 24, 27.5, .3
+FPS, SEK, K = 24, 36.5, .3
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; col = sc.collection
 random.seed(5)
@@ -512,4 +512,4 @@ if arg == 'sinov':
     sc.render.resolution_percentage = 33; cy.samples = 10
     for x in sys.argv[2:]: render(int((float(x)+K)*FPS))
 else:
-    for i in range(int(arg), int(SEK*FPS), int(sys.argv[2])): render(i)
+    for i in range(660 + int(arg), int(SEK*FPS), int(sys.argv[2])): render(i)
