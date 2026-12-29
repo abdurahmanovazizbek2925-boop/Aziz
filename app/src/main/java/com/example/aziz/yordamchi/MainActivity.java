@@ -58,7 +58,10 @@ public class MainActivity extends Activity implements RecognitionListener {
     private static final int LABBAY = 0, BAJARAMAN = 1, QONGIROQ = 2, NIMA_YOZAY = 3, YUBORAYMI = 4,
             YUBORILDI = 5, BEKOR = 6, TOPILMADI = 7, QAYSI = 8, OCHYAPMAN = 9;
 
-    private enum Holat { BUYRUQ, SMS_MATNI, SMS_TASDIQ, TANLASH, TASDIQ, XABAR_MATNI }
+    private enum Holat { BUYRUQ, SMS_MATNI, SMS_TASDIQ, TANLASH, TASDIQ, XABAR_MATNI, KALIT }
+    private int kalitXato;
+    private long kalitTaqiq;
+    private TextView ogohlik;
 
     private static class Aloqa {
         final String nom, raqam;
@@ -166,14 +169,12 @@ public class MainActivity extends Activity implements RecognitionListener {
                 toxtat();
                 sora("«" + ilova + "» ni o'rnataymi?", () -> ekranda(x -> x.ornat()));
             }, 250);
-        } else if (i.getBooleanExtra("chaqirildi", false)) {
+        } else if (i.hasExtra("chaqirildi")) {
+            int kutish = i.getIntExtra("chaqirildi", 100);
             i.removeExtra("chaqirildi");
-            h.postDelayed(() -> {
-                toxtat();
-                holat = Holat.BUYRUQ;
-                ovozniKotar();
-                ayt("Labbay!", LABBAY, this::boshla);
-            }, 150);
+            qulfUstida();
+            javob.setText("Labbay!");
+            h.postDelayed(this::boshla, kutish);   // "Labbay"ni xizmat aytadi
         } else if (i.getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 120);
     }
 
@@ -190,6 +191,76 @@ public class MainActivity extends Activity implements RecognitionListener {
             if (a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) < eng * 8 / 10)
                 a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, eng * 8 / 10, 0);
         } catch (Exception ignored) { }
+    }
+
+    /** qulflangan ekran ustida chiqadi va ekranni yoqadi */
+    private void qulfUstida() {
+        if (!Qulf.yoqilgan(this)) return;
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+    }
+
+    private boolean qulflangan() {
+        return getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
+    }
+
+    private static final String OCHISH = "(jarvis )?((telefon|parol|qulf|ekran|pinkod|pin kod)(ni|imni)? (och|oching|ochib ber|yech)|och (telefon|parol|qulf|ekran)(ni)?)";
+
+    private void qulfOchishSora() {
+        if (!Qulf.yoqilgan(this)) {
+            gapir("Avval «Qulf va ovoz» bo'limida kalit so'z yozing.", () -> tugadi(2500));
+            return;
+        }
+        sora("Telefonni ochaymi? Tasdiqlaysizmi?", () -> {
+            holat = Holat.KALIT;
+            gapir("Kalit so'zni ayting.", this::tingla);
+        });
+    }
+
+    private void kalitTekshir() {
+        String kalit = Matn.toza(Qulf.kalit(this)).replace(" ", "");
+        boolean mos = false;
+        for (String x : taxminlar)
+            if (Matn.nisbat(kalit, Matn.toza(x).replace(" ", "")) >= 0.8) mos = true;
+        javob.setText("");
+        holatYozuvi.setText("Kalit so'z tekshirildi");
+        if (System.currentTimeMillis() < kalitTaqiq) {
+            holat = Holat.BUYRUQ;
+            gapir("Ko'p marta xato bo'ldi. Bir daqiqa kuting.", () -> tugadi(2000));
+        } else if (mos) {
+            kalitXato = 0;
+            holat = Holat.BUYRUQ;
+            qulfOch();
+        } else if (++kalitXato >= 3) {
+            kalitXato = 0;
+            kalitTaqiq = System.currentTimeMillis() + 60000;
+            holat = Holat.BUYRUQ;
+            gapir("Kalit so'z xato. Bir daqiqadan keyin urining.", () -> tugadi(2000));
+        } else gapir("Xato. Kalit so'zni qayta ayting.", this::tingla);
+    }
+
+    private void qulfOch() {
+        android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class);
+        qulfUstida();
+        javob.setText(k.isDeviceSecure() ? "Kalit so'z to'g'ri. PIN oynasi chiqyapti." : "Ochildi ✅");
+        if (Build.VERSION.SDK_INT >= 26) k.requestDismissKeyguard(this, new android.app.KeyguardManager.KeyguardDismissCallback() {
+            @Override public void onDismissSucceeded() { tugadi(600); }
+        });
+        else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (ogohlik != null) ogohlik.setVisibility(
+                getSystemService(android.app.KeyguardManager.class).isDeviceSecure() ? View.GONE : View.VISIBLE);
+        SharedPreferences s = getSharedPreferences("sozlama", MODE_PRIVATE);
+        if (!panel && kim().bor && !s.getBoolean("qulf_korildi", false)) {
+            s.edit().putBoolean("qulf_korildi", true).apply();
+            startActivity(new Intent(this, Qulf.class));
+        }
     }
 
     private void gapTugadi() {
@@ -325,6 +396,14 @@ public class MainActivity extends Activity implements RecognitionListener {
         holatYozuvi.setText("Sharni bosing yoki ismimni ayting");
         asos.addView(holatYozuvi);
 
+        ogohlik = new TextView(this);
+        ogohlik.setText("⚠️ Telefonda qulf yoki PIN kod yo'q. Qo'yish uchun bosing.");
+        ogohlik.setTextColor(0xFFFFC766);
+        ogohlik.setTextSize(13);
+        ogohlik.setGravity(Gravity.CENTER);
+        ogohlik.setOnClickListener(v -> startActivity(new Intent(this, Qulf.class)));
+        asos.addView(ogohlik);
+
         shar = new Shar(this);
         shar.setOnClickListener(v -> boshla());
         asos.addView(shar, new LinearLayout.LayoutParams(-1, 0, 1.5f));
@@ -380,6 +459,8 @@ public class MainActivity extends Activity implements RecognitionListener {
         asos.addView(kirit, kp);
         asos.addView(tugma("Ovoz tugmalarini yoqish", Color.rgb(45, 55, 120),
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        asos.addView(tugma("🔒 Qulf va ovoz sozlamalari", Color.rgb(90, 45, 120),
+                v -> startActivity(new Intent(this, Qulf.class))));
         LinearLayout qator = new LinearLayout(this);
         Button b1 = tugma("Ma'lumotlarim", Color.rgb(40, 45, 95), v -> startActivity(new Intent(this, Tanishuv.class)));
         Button b2 = tugma("Gemini kaliti", Color.rgb(40, 45, 95), v -> kalitSora());
@@ -662,11 +743,18 @@ public class MainActivity extends Activity implements RecognitionListener {
         String asl = l.get(0);
         taxminlar = l;
         String t = Matn.toza(asl);
-        holatYozuvi.setText("Siz: " + asl);
+        holatYozuvi.setText(holat == Holat.KALIT ? "…" : "Siz: " + asl);
         h.removeCallbacks(yopish);
         boolean matnKutish = holat == Holat.SMS_MATNI || holat == Holat.XABAR_MATNI;
         if (t.matches("(.* )?(bekor|bekor qil)( .*)?") && !matnKutish) { bekor(); return; }
         geminidan = false;
+        if (holat == Holat.KALIT) { kalitTekshir(); return; }
+        // qulflangan telefonda faqat ochish so'raladi, boshqa buyruq bajarilmaydi
+        if (qulflangan() && holat != Holat.TASDIQ && !t.matches(OCHISH)) {
+            holat = Holat.BUYRUQ;
+            gapir("Avval telefonni oching. «Telefonni och» deng.", this::tingla);
+            return;
+        }
         switch (holat) {
             case TASDIQ:
                 if (javobTuri(t) > 0) { tasdiqlandi(); return; }
@@ -728,10 +816,7 @@ public class MainActivity extends Activity implements RecognitionListener {
             kimga(t, asl);
             return;
         }
-        if (t.matches("(telefon|telefonni) och.*|.*och (telefon|telefonni)")) {
-            sora("Telefonni ochaymi?", () -> bajar("Telefon ochilyapti", BAJARAMAN, () -> yur(new Intent(Intent.ACTION_DIAL))));
-            return;
-        }
+        if (t.matches(OCHISH)) { qulfOchishSora(); return; }
         if (t.matches(".*\\b(och|oching|ochib ber|ishga tushir|kir|kirgin)\\b.*")) {
             boolean kir = t.matches(".*\\b(kir|kirgin)\\b.*");
             boolean chat = t.matches(".*\\b(ekrandagi|chat\\w*|yozishma\\w*)\\b.*");
@@ -842,7 +927,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         String kalit = getSharedPreferences("sozlama", MODE_PRIVATE).getString("kalit", "");
         if (kalit.isEmpty() || geminidan || !tarmoqBor()) {
             ayt("Tushunmadim: " + asl + (kalit.isEmpty() ? "\n(Suhbat uchun ilovada Gemini kalitini kiriting)" : ""),
-                    TOPILMADI, () -> tugadi(5000));
+                    TOPILMADI, this::tingla);
             return;
         }
         holatYozuvi.setText("O'ylayapman…");
@@ -859,7 +944,7 @@ public class MainActivity extends Activity implements RecognitionListener {
                 } else if (!javobi.isEmpty()) {
                     holat = Holat.BUYRUQ;
                     gapir(javobi, this::tingla);   // suhbat davom etadi
-                } else ayt(j.optString("xato", "Tushunmadim"), -1, () -> tugadi(5000));
+                } else ayt(j.optString("xato", "Tushunmadim") + " Qayta ayting.", TOPILMADI, this::tingla);
             });
         }).start();
     }
