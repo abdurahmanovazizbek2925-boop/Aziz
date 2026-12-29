@@ -1,23 +1,33 @@
 A=app/build/outputs/apk/debug/app-debug.apk
 P=com.example.aziz.yordamchi2
+C=com.example.aziz.yordamchi
 echo "NATIJA-ORNATISH: $(adb install $A 2>&1 | tail -1)"
 for r in RECORD_AUDIO READ_CONTACTS CALL_PHONE SEND_SMS POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$r; done
 adb shell run-as $P mkdir -p shared_prefs
-echo "<map><string name='ism'>Aziz</string><int name='yosh' value='20'/><string name='yordamchi'>Alisa</string></map>" | adb shell "run-as $P sh -c 'cat > shared_prefs/odam.xml'"
+echo "<map><string name='ism'>Aziz</string><int name='yosh' value='20'/><string name='google'>a@gmail.com</string><string name='yordamchi'>Alisa</string></map>" | adb shell "run-as $P sh -c 'cat > shared_prefs/odam.xml'"
+echo "<map><string name='kalit'>SINOVKALITI000000000000000</string><boolean name='qulf_korildi' value='true'/></map>" | adb shell "run-as $P sh -c 'cat > shared_prefs/sozlama.xml'"
 adb logcat -c
-adb shell am start -W -n $P/com.example.aziz.yordamchi.MainActivity
-sleep 45
-adb exec-out screencap -p > e.png
-set -- $(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1 | tr x " "); echo "NATIJA-EKRAN: $1x$2"; adb shell input tap $(($1/2)) $(($2*30/100))
-sleep 3
-adb exec-out screencap -p > e2.png
-sleep 14
-adb shell uiautomator dump /sdcard/u.xml >/dev/null; echo "NATIJA-MATN: $(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -4 | tr "\n" " ")"
+n=0
+surat() { n=$((n+1)); adb exec-out screencap -p > s$n.png; }
+adb shell am start -W -n $P/$C.MainActivity; sleep 40; surat
+adb shell am start -W -n $P/$C.Sozlama; sleep 5; surat
+adb shell am start -W -n $P/$C.Chat; sleep 5; surat
+adb shell am start -W -n $P/$C.Video --ei sinov 1; sleep 90; surat
+adb shell am force-stop $P
+adb shell am start -W -n $P/$C.Video --ei sinov 2; sleep 100; surat
+adb shell run-as $P ls -l cache | sed 's/^/NATIJA-FAYL: /'
+adb exec-out run-as $P cat cache/tayyor.mp4 > t.mp4
+echo "NATIJA-VIDEO: $(ffprobe -v error -show_entries format=duration,size:stream=codec_type,width,height -of compact t.mp4 | tr '\n' ' ')"
+ffmpeg -v error -ss 3 -i t.mp4 -frames:v 1 k1.png; ffmpeg -v error -ss 9 -i t.mp4 -frames:v 1 k2.png
 echo "NATIJA-JARAYON: $(adb shell pidof $P)"
-adb logcat -d | grep -E "FATAL|AndroidRuntime:|Shar :|E Shar" | tail -30
+adb logcat -d | grep -E "FATAL|AndroidRuntime:|E Video|I Video" | tail -40
 python3 -m pip install -q pillow
 python3 -c "
 from PIL import Image
-a,b=[Image.open(f).convert('RGB').resize((360,int(360*Image.open(f).height/Image.open(f).width))) for f in ('e.png','e2.png')]
-c=Image.new('RGB',(730,a.height)); c.paste(a,(0,0)); c.paste(b,(370,0)); c.save('e.jpg',quality=60)"
+import os
+f=[x for x in ['s1.png','s2.png','s3.png','s4.png','s5.png','k1.png','k2.png'] if os.path.exists(x) and os.path.getsize(x)]
+a=[Image.open(x).convert('RGB') for x in f]; a=[i.resize((270,int(270*i.height/i.width))) for i in a]
+c=Image.new('RGB',(1120,2*max(i.height for i in a)))
+for n,i in enumerate(a): c.paste(i,(n%4*280,n//4*max(x.height for x in a)))
+c.save('e.jpg',quality=55); print('NATIJA-RASMLAR', f)"
 echo RASM-BOSH; base64 -w 200 e.jpg | sed 's/^/R:/'; echo RASM-OXIR

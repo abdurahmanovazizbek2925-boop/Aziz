@@ -2,7 +2,15 @@ package com.example.aziz.yordamchi;
 
 import android.content.ContentValues;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RadialGradient;
+import android.graphics.Shader;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -13,12 +21,17 @@ import android.text.style.AbsoluteSizeSpan;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.media3.common.Effect;
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.common.audio.ChannelMixingAudioProcessor;
+import androidx.media3.common.audio.ChannelMixingMatrix;
+import androidx.media3.effect.MatrixTransformation;
 import androidx.media3.effect.OverlayEffect;
 import androidx.media3.effect.OverlaySettings;
 import androidx.media3.effect.Presentation;
@@ -35,34 +48,74 @@ import com.google.common.collect.ImmutableList;
 
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Kliplarni ulab, yozuv va musiqa qo'shib 9:16 video yasaydi. */
+/** Rasm, video yoki faqat matndan 9:16 video: harakatli kadr, subtitr, ovoz va musiqa. */
 public class Video extends Oyna {
     private final List<Uri> kliplar = new ArrayList<>();
     private Uri musiqa, tayyor;
     private EditText yozuv;
+    private CheckBox ovozga;
     private TextView holat;
     private Button ulash;
     private Transformer ishchi;
+    private boolean band;
+    private Ovoz ovoz;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         yasa("🎬 Video yasash");
-        holat = pufak("1) Videolarni tartib bilan tanlang. 2) Xohlasangiz yozuv va musiqa qo'shing. 3) Yasash.", false);
-        tugma(ich, "Videolarni tanlash", () -> tanla("video/*", 1, true));
-        tugma(ich, "Musiqa tanlash (ixtiyoriy)", () -> tanla("audio/*", 2, false));
-        yozuv = maydon(ich, "Video ustidagi yozuv (ixtiyoriy)");
-        tugma(ich, "✨ Yasash", this::yasash);
-        ulash = tugma(ich, "Instagramga ulashish", () -> Tahlil.ulash(this, tayyor));
+        ovoz = new Ovoz(this);
+        holat = pufak("Rasm yoki videolarni tanlang va matn yozing. Rasm bo'lmasa ham, matndan o'zim kadr chizaman.", false);
+        tugma(ich, "🖼 Rasm va videolarni tanlash", () -> tanla("*/*", 1, true));
+        tugma(ich, "🎵 Musiqa tanlash (ixtiyoriy)", () -> tanla("audio/*", 2, false));
+        yozuv = maydon(ich, "Matn: har bir gap bitta kadrga yoziladi");
+        yozuv.setMinLines(3);
+        ovozga = new CheckBox(this);
+        ovozga.setText("Matnni ovozga aylantirish");
+        ovozga.setTextColor(Color.WHITE);
+        ovozga.setChecked(true);
+        ich.addView(ovozga);
+        tugma(ich, "✨ Yasash", this::boshla);
+        ulash = tugma(ich, "📤 Instagramga ulashish", () -> Tahlil.ulash(this, tayyor));
         ulash.setEnabled(false);
+        ulash.setAlpha(0.4f);
+        int sinov = getIntent().getIntExtra("sinov", 0);
+        if (sinov > 0) holat.postDelayed(() -> {
+            try {
+                String m = "Salom, bu sinov videosi. Ikkinchi kadr ham bor! Uchinchi gap ancha uzunroq bo'lib, qatorga sig'maydi.";
+                musiqa = Uri.fromFile(wav("musiqa.wav", 44100, 2, 2));
+                if (sinov == 2) {
+                    kliplar.add(Uri.fromFile(new File(getCacheDir(), "tayyor.mp4")).buildUpon().build());
+                    File eski = new File(getCacheDir(), "klip.mp4");
+                    new File(getCacheDir(), "tayyor.mp4").renameTo(eski);
+                    kliplar.set(0, Uri.fromFile(eski));
+                    kliplar.add(kadr(9));
+                }
+                band = true;
+                yasash(m, wav("ovoz.wav", 24000, 1, 7));
+            } catch (Exception e) { android.util.Log.e("Video", "sinov", e); }
+        }, 1500);
+    }
+
+    private File wav(String nom, int hz, int kanal, int sek) throws Exception {
+        int n = hz * sek * kanal * 2;
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(44 + n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes()).putInt(36 + n).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) kanal)
+                .putInt(hz).putInt(hz * kanal * 2).putShort((short) (kanal * 2)).putShort((short) 16).put("data".getBytes()).putInt(n);
+        for (int i = 0; i < hz * sek; i++) for (int k = 0; k < kanal; k++) b.putShort((short) (3000 * Math.sin(i * 440 * 6.283 / hz)));
+        File f = new File(getCacheDir(), nom);
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(b.array()); }
+        return f;
     }
 
     private void tanla(String tur, int kod, boolean kop) {
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType(tur).addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, kop);
+        if (kod == 1) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
         try { startActivityForResult(i, kod); }
         catch (Exception e) { Toast.makeText(this, "Fayl tanlab bo'lmadi", Toast.LENGTH_SHORT).show(); }
     }
@@ -72,41 +125,155 @@ public class Video extends Oyna {
         List<Uri> l = Tahlil.uriler(d);
         if (l.isEmpty()) return;
         if (kod == 1) { kliplar.clear(); kliplar.addAll(l); } else musiqa = l.get(0);
-        holat.setText(kliplar.size() + " ta video tanlandi" + (musiqa != null ? ", musiqa bor" : ""));
+        holat.setText(kliplar.size() + " ta fayl tanlandi" + (musiqa != null ? ", musiqa bor" : ""));
     }
 
-    private void yasash() {
-        if (kliplar.isEmpty()) { holat.setText("Avval video tanlang."); return; }
-        if (ishchi != null) return;
-        List<Effect> effekt = new ArrayList<>();
-        effekt.add(Presentation.createForWidthAndHeight(720, 1280, Presentation.LAYOUT_SCALE_TO_FIT));
-        String s = yozuv.getText().toString().trim();
-        if (!s.isEmpty()) {
-            SpannableString m = new SpannableString(" " + s + " ");
-            for (Object o : new Object[]{new AbsoluteSizeSpan(56), new ForegroundColorSpan(Color.WHITE), new BackgroundColorSpan(0x99000000)})
-                m.setSpan(o, 0, m.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            effekt.add(new OverlayEffect(ImmutableList.of(TextOverlay.createStaticTextOverlay(m,
-                    new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.65f).build()))));
+    private void boshla() {
+        String matn = yozuv.getText().toString().trim();
+        if (kliplar.isEmpty() && matn.isEmpty()) { holat.setText("Rasm tanlang yoki matn yozing."); return; }
+        if (band) return;
+        band = true;
+        holat.setText("Tayyorlanyapti…");
+        boolean kerak = ovozga.isChecked() && !matn.isEmpty();
+        new Thread(() -> {
+            File o = kerak ? ovoz.faylga(matn) : null;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                try { yasash(matn, o); }
+                catch (Exception e) { band = false; holat.setText("Video yasalmadi: " + e.getMessage()); }
+            });
+        }).start();
+    }
+
+    private static List<String> gaplar(String matn) {
+        List<String> l = new ArrayList<>();
+        for (String s : matn.split("(?<=[.!?…])\\s+|\\n+")) if (!s.trim().isEmpty()) l.add(s.trim());
+        return l;
+    }
+
+    private static String qatorlar(String s) {
+        StringBuilder o = new StringBuilder();
+        int uz = 0;
+        for (String w : s.split("\\s+")) {
+            if (uz > 0 && uz + w.length() > 24) { o.append(" \n "); uz = 0; }
+            else if (uz > 0) { o.append(' '); uz++; }
+            o.append(w);
+            uz += w.length();
         }
+        return o.toString();
+    }
+
+    private long davomiylik(File f) {
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(f.getAbsolutePath());
+            return Long.parseLong(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+        } catch (Exception e) {
+            return 0;
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
+    }
+
+    /** matn uchun rangli fon (rasm tanlanmaganda) */
+    private Uri kadr(int n) throws Exception {
+        int[][] r = {{0xFF1B1464, 0xFF6A1B9A}, {0xFF004D61, 0xFF1A237E}, {0xFF4A148C, 0xFFAD1457}, {0xFF0D3B2E, 0xFF01579B}};
+        Bitmap b = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, 720, 1280, r[n % 4][0], r[n % 4][1], Shader.TileMode.CLAMP));
+        c.drawPaint(p);
+        java.util.Random t = new java.util.Random(n * 31 + 5);
+        for (int i = 0; i < 14; i++) {   // hajmli sharlar
+            float x = t.nextInt(720), y = t.nextInt(1280), q = 30 + t.nextInt(110);
+            p.setShader(new RadialGradient(x - q / 3, y - q / 3, q * 1.4f,
+                    new int[]{0x99FFFFFF, 0x3355AAFF, 0x00000000}, null, Shader.TileMode.CLAMP));
+            c.drawCircle(x, y, q, p);
+        }
+        File f = new File(getCacheDir(), "kadr" + n + ".jpg");
+        try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 90, o); }
+        return Uri.fromFile(f);
+    }
+
+    private boolean rasmmi(Uri u) {
+        String t = "file".equals(u.getScheme()) ? "image/jpeg" : getContentResolver().getType(u);
+        return t != null && t.startsWith("image");
+    }
+
+    /** sekin yaqinlashib, biroz suriladigan "3D" harakat */
+    private MatrixTransformation harakat(long ms, int n) {
+        long[] t0 = {Long.MIN_VALUE};
+        return t -> {
+            if (t0[0] == Long.MIN_VALUE || t < t0[0]) t0[0] = t;
+            float p = Math.min(1f, (t - t0[0]) / (ms * 1000f));
+            float k = n % 2 == 0 ? 1f + 0.15f * p : 1.15f - 0.15f * p;
+            Matrix m = new Matrix();
+            m.setScale(k, k);
+            m.postTranslate((n % 3 - 1) * 0.05f * p, 0);
+            return m;
+        };
+    }
+
+    private static Effects effektlar(List<Effect> video, float balandlik) {
+        List<AudioProcessor> a = new ArrayList<>();
+        if (balandlik < 1f) {
+            ChannelMixingAudioProcessor p = new ChannelMixingAudioProcessor();
+            for (int k = 1; k <= 2; k++) p.putChannelMixingMatrix(ChannelMixingMatrix.create(k, k).scaleBy(balandlik));
+            a.add(p);
+        }
+        return new Effects(a, video);
+    }
+
+    private void yasash(String matn, File ovozFayl) throws Exception {
+        List<String> gap = gaplar(matn);
+        List<Uri> manba = new ArrayList<>(kliplar);
+        if (manba.isEmpty()) for (int i = 0; i < gap.size(); i++) manba.add(kadr(i));
+        long ovozMs = ovozFayl == null ? 0 : davomiylik(ovozFayl);
+        long rasmMs = ovozMs > 0 ? Math.max(1500, (ovozMs + 600) / manba.size()) : 3500;
         List<EditedMediaItem> qator = new ArrayList<>();
-        for (Uri u : kliplar)
-            qator.add(new EditedMediaItem.Builder(MediaItem.fromUri(u))
-                    .setRemoveAudio(musiqa != null)
-                    .setEffects(new Effects(ImmutableList.of(), ImmutableList.copyOf(effekt))).build());
+        for (int i = 0; i < manba.size(); i++) {
+            Uri u = manba.get(i);
+            boolean rasm = rasmmi(u);
+            List<Effect> e = new ArrayList<>();
+            e.add(Presentation.createForWidthAndHeight(720, 1280,
+                    rasm ? Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP : Presentation.LAYOUT_SCALE_TO_FIT));
+            if (rasm) e.add(harakat(rasmMs, i));
+            if (!gap.isEmpty()) {
+                // gaplar kadrlarga teng bo'linadi
+                int bosh = i * gap.size() / manba.size(), oxir = Math.max(bosh + 1, (i + 1) * gap.size() / manba.size());
+                SpannableString s = new SpannableString(" " + qatorlar(String.join(" ", gap.subList(bosh, oxir))) + " ");
+                for (Object o : new Object[]{new AbsoluteSizeSpan(44), new ForegroundColorSpan(Color.WHITE), new BackgroundColorSpan(0xAA000000)})
+                    s.setSpan(o, 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                e.add(new OverlayEffect(ImmutableList.of(TextOverlay.createStaticTextOverlay(s,
+                        new OverlaySettings.Builder().setBackgroundFrameAnchor(0f, -0.55f).build()))));
+            }
+            MediaItem.Builder m = new MediaItem.Builder().setUri(u);
+            if (rasm) m.setImageDurationMs(rasmMs);
+            EditedMediaItem.Builder b = new EditedMediaItem.Builder(m.build()).setEffects(effektlar(e, 1f));
+            if (rasm) b.setDurationUs(rasmMs * 1000).setFrameRate(30);
+            else b.setRemoveAudio(musiqa != null || ovozFayl != null);
+            qator.add(b.build());
+        }
         List<EditedMediaItemSequence> ketma = new ArrayList<>();
         ketma.add(new EditedMediaItemSequence(qator));
+        if (ovozFayl != null) ketma.add(new EditedMediaItemSequence(ImmutableList.of(
+                new EditedMediaItem.Builder(MediaItem.fromUri(Uri.fromFile(ovozFayl))).build())));
         if (musiqa != null) ketma.add(new EditedMediaItemSequence(ImmutableList.of(
-                new EditedMediaItem.Builder(MediaItem.fromUri(musiqa)).setRemoveVideo(true).build()), true));
+                new EditedMediaItem.Builder(MediaItem.fromUri(musiqa)).setRemoveVideo(true)
+                        .setEffects(effektlar(new ArrayList<>(), ovozFayl != null ? 0.25f : 1f)).build()), true));
         Composition c = new Composition.Builder(ketma).experimentalSetForceAudioTrack(true).build();
         File fayl = new File(getCacheDir(), "tayyor.mp4");
         ishchi = new Transformer.Builder(this).addListener(new Transformer.Listener() {
-            @Override public void onCompleted(Composition comp, ExportResult r) { ishchi = null; saqla(fayl); }
+            @Override public void onCompleted(Composition comp, ExportResult r) { ishchi = null; band = false; saqla(fayl); }
             @Override public void onError(Composition comp, ExportResult r, ExportException e) {
                 ishchi = null;
+                band = false;
+                android.util.Log.e("Video", "eksport", e);
                 holat.setText("Video yasalmadi: " + e.getErrorCodeName());
             }
         }).build();
-        holat.setText("Yasalyapti… oynani yopmang.");
+        holat.setText("Yasalyapti… oynani yopmang." + (ovozga.isChecked() && !matn.isEmpty() && ovozFayl == null
+                ? " (Ovoz chiqmadi: kalit yoki internetni tekshiring.)" : ""));
         ishchi.start(c, fayl.getAbsolutePath());
     }
 
@@ -124,12 +291,15 @@ public class Video extends Oyna {
             }
             tayyor = u;
             ulash.setEnabled(true);
+            ulash.setAlpha(1f);
             holat.setText("Tayyor ✅ Galereyada: Movies / AI Aziz");
+            android.util.Log.i("Video", "tayyor " + fayl.length());
         } catch (Exception e) { holat.setText("Saqlab bo'lmadi."); }
     }
 
     @Override protected void onDestroy() {
         if (ishchi != null) ishchi.cancel();
+        ovoz.yop();
         super.onDestroy();
     }
 }

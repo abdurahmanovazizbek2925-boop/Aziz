@@ -1,7 +1,6 @@
 package com.example.aziz.yordamchi;
 
 import android.os.Bundle;
-import android.speech.tts.TextToSpeech;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -9,40 +8,36 @@ import android.widget.TextView;
 import org.json.JSONArray;
 
 import java.util.List;
-import java.util.Locale;
 
-/** Yozib yoki gapirib suhbatlashish; javobni ovoz bilan o'qiydi. */
+/** Yozib yoki gapirib suhbatlashish; "Jonli suhbat"da qo'l tegizmasdan gaplashadi. */
 public class Chat extends Oyna {
     private final JSONArray tarix = new JSONArray();
     private EditText kirit;
-    private TextToSpeech tts;
-    private boolean ovozBor, ovozli = true;
+    private Ovoz ovoz;
     private Eshituvchi eshit;
+    private boolean jonli, ochiq;
+    private int tinglash;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         yasa("💬 " + Quloq.ism(this) + " bilan suhbat");
+        ovoz = new Ovoz(this);
+        kalitcha(asos, "🎧 Jonli suhbat (gapirib turing)", "jonli", false, () -> {
+            jonli = Ovoz.sozlama(this).getBoolean("jonli", false);
+            if (jonli) gapir(); else { ovoz.toxta(); toxta(); }
+        });
+        jonli = Ovoz.sozlama(this).getBoolean("jonli", false);
         kirit = maydon(asos, "Xabar yozing…");
         LinearLayout q = new LinearLayout(this);
         asos.addView(q);
         tugma(q, "🎙 Gapirish", this::gapir);
-        tugma(q, "Yuborish", () -> {
+        tugma(q, "➤ Yuborish", () -> {
             String s = kirit.getText().toString().trim();
-            if (!s.isEmpty()) { kirit.setText(""); sora(s); }
-        });
-        tugma(q, "🔊 / 🔇", () -> {
-            ovozli = !ovozli;
-            if (!ovozli && tts != null) tts.stop();
+            if (!s.isEmpty()) { kirit.setText(""); ovoz.toxta(); toxta(); sora(s); }
         });
         Tanishuv.Odam o = Tanishuv.odam(this);
-        tts = new TextToSpeech(this, st -> {
-            if (st != TextToSpeech.SUCCESS) return;
-            for (String til : new String[]{"uz", "tr"})
-                if (tts.setLanguage(new Locale(til)) >= TextToSpeech.LANG_AVAILABLE) { ovozBor = true; break; }
-            tts.setPitch(o.bor && o.yosh <= 14 ? 1.25f : 1.05f);
-        });
         pufak("Salom" + (o.bor ? ", " + o.ism : "") + "! Nima haqida gaplashamiz?", false);
-        if (kalit().isEmpty()) pufak("Suhbat uchun bosh sahifada «Gemini kaliti»ni kiriting.", false);
+        if (kalit().isEmpty()) pufak("Suhbat uchun sozlamalarda Gemini kalitini kiriting.", false);
     }
 
     private void gapir() {
@@ -50,20 +45,25 @@ public class Chat extends Oyna {
             requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 1);
             return;
         }
-        if (tts != null) tts.stop();
+        ovoz.toxta();
         toxta();
         Quloq.mashq = true;
         Quloq.yangilash();
         kirit.setHint("Eshityapman…");
-        Eshituvchi.tayyorla(this, () -> eshit = new Eshituvchi(false, new Eshituvchi.Tinglovchi() {
-            @Override public void qisman(String m) { kirit.setHint(m); }
-            @Override public void daraja(float d) { }
-            @Override public void natija(List<String> l) { toxta(); sora(l.get(0)); }
-            @Override public void xato() { toxta(); }
-        }));
+        final int n = ++tinglash;
+        Eshituvchi.tayyorla(this, () -> {
+            if (n != tinglash || isDestroyed()) return;
+            eshit = new Eshituvchi(false, new Eshituvchi.Tinglovchi() {
+                @Override public void qisman(String m) { kirit.setHint(m); }
+                @Override public void daraja(float d) { }
+                @Override public void natija(List<String> l) { toxta(); sora(l.get(0)); }
+                @Override public void xato() { toxta(); }
+            });
+        });
     }
 
     private void toxta() {
+        tinglash++;
         if (eshit != null) { eshit.toxta(); eshit = null; }
         kirit.setHint("Xabar yozing…");
         Quloq.mashq = false;
@@ -81,12 +81,14 @@ public class Chat extends Oyna {
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
                 kut.setText(j);
-                if (ovozli && ovozBor) tts.speak(j, TextToSpeech.QUEUE_FLUSH, null, "c");
-                varaq.post(() -> varaq.fullScroll(android.widget.ScrollView.FOCUS_DOWN));
+                pastga();
+                if (ochiq && (jonli || Ovoz.sozlama(this).getBoolean("doim_ovoz", true)))
+                    ovoz.gapir(j, true, () -> { if (jonli && ochiq) gapir(); });
             });
         }).start();
     }
 
-    @Override protected void onPause() { super.onPause(); toxta(); if (tts != null) tts.stop(); }
-    @Override protected void onDestroy() { if (tts != null) tts.shutdown(); super.onDestroy(); }
+    @Override protected void onResume() { super.onResume(); ochiq = true; }
+    @Override protected void onPause() { super.onPause(); ochiq = false; ovoz.toxta(); toxta(); }
+    @Override protected void onDestroy() { ovoz.yop(); super.onDestroy(); }
 }

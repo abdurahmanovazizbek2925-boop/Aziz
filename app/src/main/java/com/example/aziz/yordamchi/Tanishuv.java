@@ -48,7 +48,7 @@ public class Tanishuv extends Activity {
         return u + "U katta yoshli: 'siz'lab, aniq va hurmat bilan gapir.";
     }
 
-    private EditText ism, familya, yosh, yordamchi;
+    private EditText ism, familya, yosh, yordamchi, gemini;
     private RadioGroup jins;
     private Button google;
     private String hisob = "";
@@ -103,7 +103,7 @@ public class Tanishuv extends Activity {
         }
         if (o.bor) jins.check(o.qiz ? 2 : 1);
         l.addView(jins);
-        yozuv(l, "Google akkaunt (ixtiyoriy)", 15);
+        yozuv(l, "Google akkaunt (majburiy)", 15);
         google = new Button(this);
         google.setAllCaps(false);
         google.setText(hisob.isEmpty() ? "Akkaunt tanlash" : hisob);
@@ -116,6 +116,15 @@ public class Tanishuv extends Activity {
             }
         });
         l.addView(google);
+        yozuv(l, "Gemini kaliti (majburiy) — shu Google akkauntingizdan oling. Limit sizniki bo'ladi.", 15);
+        Button ol = new Button(this);
+        ol.setAllCaps(false);
+        ol.setText("Kalit olish (Google AI Studio)");
+        ol.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW,
+                android.net.Uri.parse("https://aistudio.google.com/apikey"))));
+        l.addView(ol);
+        gemini = maydon(l, Ovoz.sozlama(this).getString("kalit", "").isEmpty() ? "Kalitni shu yerga qo'ying"
+                : "Kalit saqlangan (almashtirish uchun yozing)", "", InputType.TYPE_CLASS_TEXT);
         yordamchi = maydon(l, "Yordamchining ismi (masalan: Jarvis yoki Alisa)", Quloq.ism(this), matn);
         Button saqla = new Button(this);
         saqla.setText("Saqlash");
@@ -131,6 +140,12 @@ public class Tanishuv extends Activity {
         }
     }
 
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (odam(this).google.isEmpty() || Ovoz.sozlama(this).getString("kalit", "").isEmpty()) moveTaskToBack(true);
+        else super.onBackPressed();
+    }
+
     private void saqlash() {
         String i = ism.getText().toString().trim(), y = yordamchi.getText().toString().trim();
         int n = 0;
@@ -139,6 +154,13 @@ public class Tanishuv extends Activity {
             Toast.makeText(this, "Ism, yosh, jins va yordamchi ismini (kamida 3 harf) to'ldiring", Toast.LENGTH_LONG).show();
             return;
         }
+        String k = gemini.getText().toString().trim();
+        if (k.isEmpty()) k = Ovoz.sozlama(this).getString("kalit", "");
+        if (hisob.isEmpty() || k.length() < 20) {
+            Toast.makeText(this, "Google akkaunt va Gemini kaliti majburiy", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Ovoz.sozlama(this).edit().putString("kalit", k).apply();
         getSharedPreferences("odam", MODE_PRIVATE).edit()
                 .putString("ism", i).putString("familya", familya.getText().toString().trim())
                 .putString("google", hisob).putInt("yosh", n)
