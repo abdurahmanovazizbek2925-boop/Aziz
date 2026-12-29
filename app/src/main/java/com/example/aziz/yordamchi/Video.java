@@ -248,7 +248,8 @@ public class Video extends Oyna {
     }
 
     private boolean rasmmi(Uri u) {
-        String t = "file".equals(u.getScheme()) ? "image/jpeg" : getContentResolver().getType(u);
+        String t = !"file".equals(u.getScheme()) ? getContentResolver().getType(u)
+                : String.valueOf(u.getPath()).endsWith(".jpg") ? "image/jpeg" : "video/mp4";
         return t != null && t.startsWith("image");
     }
 
@@ -277,6 +278,10 @@ public class Video extends Oyna {
     }
 
     private void yasash(String matn, File ovozFayl, List<Uri> manba) throws Exception {
+        yasash(matn, ovozFayl, manba, 720);
+    }
+
+    private void yasash(String matn, File ovozFayl, List<Uri> manba, int en) throws Exception {
         List<String> gap = gaplar(matn);
         long ovozMs = ovozFayl == null ? 0 : davomiylik(ovozFayl);
         long rasmMs = ovozMs > 0 ? Math.max(1500, (ovozMs + 600) / manba.size()) : 3500;
@@ -285,7 +290,7 @@ public class Video extends Oyna {
             Uri u = manba.get(i);
             boolean rasm = rasmmi(u);
             List<Effect> e = new ArrayList<>();
-            e.add(Presentation.createForWidthAndHeight(720, 1280,
+            e.add(Presentation.createForWidthAndHeight(en, en * 16 / 9,
                     rasm ? Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP : Presentation.LAYOUT_SCALE_TO_FIT));
             if (rasm) e.add(harakat(rasmMs, i));
             if (!rasm && !gap.isEmpty()) {
@@ -315,8 +320,17 @@ public class Video extends Oyna {
             @Override public void onCompleted(Composition comp, ExportResult r) { ishchi = null; band = false; saqla(fayl); }
             @Override public void onError(Composition comp, ExportResult r, ExportException e) {
                 ishchi = null;
+                android.util.Log.e("Video", "eksport " + en, e);
+                if (en == 720) {
+                    holat.setText("Qayta urinyapman…");
+                    holat.postDelayed(() -> {
+                        if (isDestroyed()) return;
+                        try { yasash(matn, ovozFayl, manba, 540); }
+                        catch (Exception x) { band = false; holat.setText("Video yasalmadi."); }
+                    }, 1500);
+                    return;
+                }
                 band = false;
-                android.util.Log.e("Video", "eksport", e);
                 holat.setText("Video yasalmadi: " + e.getErrorCodeName());
             }
         }).build();
