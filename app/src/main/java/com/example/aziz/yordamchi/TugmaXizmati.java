@@ -34,6 +34,12 @@ public class TugmaXizmati extends AccessibilityService {
     private interface Urinish { boolean qil(int n); }
     private interface Shart { boolean mos(AccessibilityNodeInfo n); }
 
+    static boolean yoqilgan(Context c) {
+        String s = android.provider.Settings.Secure.getString(c.getContentResolver(),
+                android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        return s != null && s.contains(c.getPackageName() + "/");
+    }
+
     @Override protected void onServiceConnected() { xizmat = this; }
     @Override public boolean onUnbind(Intent i) { xizmat = null; return super.onUnbind(i); }
     @Override public void onInterrupt() { }

@@ -252,10 +252,16 @@ public class MainActivity extends Activity implements RecognitionListener {
         else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
     }
 
-    @Override protected void onResume() {
-        super.onResume();
-        if (ogohlik != null) ogohlik.setVisibility(
-                getSystemService(android.app.KeyguardManager.class).isDeviceSecure() ? View.GONE : View.VISIBLE);
+    private void qulfHolati() {
+        if (ogohlik != null) {
+            boolean xizmat = TugmaXizmati.yoqilgan(this);
+            boolean qulf = getSystemService(android.app.KeyguardManager.class).isDeviceSecure();
+            ogohlik.setText(!xizmat ? "⚠️ Ovoz tugmalari o'chiq: ism bilan ochilmaydi. Yoqish uchun bosing."
+                    : "⚠️ Telefonda qulf yoki PIN kod yo'q. Qo'yish uchun bosing.");
+            ogohlik.setOnClickListener(v -> startActivity(!xizmat ? new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    : new Intent(this, Qulf.class)));
+            ogohlik.setVisibility(xizmat && qulf ? View.GONE : View.VISIBLE);
+        }
         SharedPreferences s = getSharedPreferences("sozlama", MODE_PRIVATE);
         if (!panel && kim().bor && !s.getBoolean("qulf_korildi", false)) {
             s.edit().putBoolean("qulf_korildi", true).apply();
@@ -425,18 +431,6 @@ public class MainActivity extends Activity implements RecognitionListener {
         s.addView(ich);
         asos.addView(s, new LinearLayout.LayoutParams(-1, 0, 1f));
 
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        LinearLayout chiplar = new LinearLayout(this);
-        chiplar.addView(chip("📞", "Onamga telefon qil"));
-        chiplar.addView(chip("📱", "Instagramni och"));
-        chiplar.addView(chip("✉️", "Aliga sms yoz"));
-        chiplar.addView(chip("▶️", "YouTubedan multfilm qo'yib ber"));
-        hs.addView(chiplar);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
-        hp.topMargin = dp(8);
-        asos.addView(hs, hp);
-
         kirit = new EditText(this);
         kirit.setHint("yoki shu yerga yozing…");
         kirit.setTextColor(Color.WHITE);
@@ -457,32 +451,41 @@ public class MainActivity extends Activity implements RecognitionListener {
         LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-1, -2);
         kp.topMargin = dp(10);
         asos.addView(kirit, kp);
-        asos.addView(tugma("Ovoz tugmalarini yoqish", Color.rgb(45, 55, 120),
-                v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
-        asos.addView(tugma("🔒 Qulf va ovoz sozlamalari", Color.rgb(90, 45, 120),
-                v -> startActivity(new Intent(this, Qulf.class))));
-        LinearLayout qator = new LinearLayout(this);
-        Button b1 = tugma("Ma'lumotlarim", Color.rgb(40, 45, 95), v -> startActivity(new Intent(this, Tanishuv.class)));
-        Button b2 = tugma("Gemini kaliti", Color.rgb(40, 45, 95), v -> kalitSora());
-        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, dp(48), 1f), p2 = new LinearLayout.LayoutParams(0, dp(48), 1f);
-        p1.topMargin = p2.topMargin = dp(8);
-        p2.leftMargin = dp(8);
-        qator.addView(b1, p1);
-        qator.addView(b2, p2);
-        asos.addView(qator);
-        TextView rejim = new TextView(this);
-        rejim.setText(onlaynYozuvi());
-        rejim.setTextColor(0xFF7FE0C0);
-        rejim.setTextSize(13);
-        rejim.setGravity(Gravity.CENTER);
-        rejim.setPadding(0, dp(12), 0, dp(2));
-        rejim.setOnClickListener(v -> {
-            getSharedPreferences("sozlama", MODE_PRIVATE).edit().putBoolean("onlayn", !onlayn()).apply();
-            rejim.setText(onlaynYozuvi());
-        });
-        asos.addView(rejim);
+        LinearLayout ish = new LinearLayout(this);
+        Object[][] bolim = {{"💬 Chat", Chat.class}, {"📊 Insta", Tahlil.class}, {"🎬 Video", Video.class}, {"⚙️", null}};
+        for (Object[] x : bolim) {
+            Button bt = tugma((String) x[0], Color.rgb(45, 60, 125), v -> {
+                if (x[1] == null) sozlamalar();
+                else startActivity(new Intent(this, (Class<?>) x[1]));
+            });
+            bt.setPadding(0, 0, 0, 0);
+            bt.setMinWidth(0);
+            bt.setMinimumWidth(0);
+            bt.setSingleLine(true);
+            LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, dp(50), x[1] == null ? 0.55f : 1f);
+            pp.topMargin = dp(10);
+            if (ish.getChildCount() > 0) pp.leftMargin = dp(8);
+            ish.addView(bt, pp);
+        }
+        asos.addView(ish);
         setContentView(asos);
     }
+
+    private void sozlamalar() {
+        String[] q = {"Ovoz tugmalarini yoqish", "Qulf va ovoz sozlamalari", "Ma'lumotlarim", "Gemini kaliti", onlaynYozuvi()};
+        new AlertDialog.Builder(this).setTitle("Sozlamalar").setItems(q, (d, n) -> {
+            if (n == 0) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            else if (n == 1) startActivity(new Intent(this, Qulf.class));
+            else if (n == 2) startActivity(new Intent(this, Tanishuv.class));
+            else if (n == 3) kalitSora();
+            else {
+                getSharedPreferences("sozlama", MODE_PRIVATE).edit().putBoolean("onlayn", !onlayn()).apply();
+                holatYozuvi.setText(onlaynYozuvi());
+            }
+        }).show();
+    }
+
+    static boolean korinadi() { return ochiqlar > 0; }
 
     private void kalitSora() {
         EditText e = new EditText(this);
@@ -817,6 +820,14 @@ public class MainActivity extends Activity implements RecognitionListener {
             return;
         }
         if (t.matches(OCHISH)) { qulfOchishSora(); return; }
+        Class<?> oyna = t.matches("(suhbat|chat)(ni)? (och|boshla)|(kel )?(gaplashamiz|suhbatlashamiz|gaplashaylik)") ? Chat.class
+                : t.matches(".*instagram\\w* (tahlil|statistika|tekshir).*") ? Tahlil.class
+                : t.matches("(video|vidyo) (yasa|yasash|ishla|montaj)( qil)?|montaj( qil)?") ? Video.class : null;
+        if (oyna != null) {
+            startActivity(new Intent(this, oyna));
+            tugadi(300);
+            return;
+        }
         if (t.matches(".*\\b(och|oching|ochib ber|ishga tushir|kir|kirgin)\\b.*")) {
             boolean kir = t.matches(".*\\b(kir|kirgin)\\b.*");
             boolean chat = t.matches(".*\\b(ekrandagi|chat\\w*|yozishma\\w*)\\b.*");
@@ -1177,6 +1188,7 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     @Override protected void onResume() {
         super.onResume();
+        qulfHolati();
         shar.onResume();
         Quloq.boshla(this);
     }
