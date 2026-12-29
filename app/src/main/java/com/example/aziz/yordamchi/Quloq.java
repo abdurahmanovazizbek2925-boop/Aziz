@@ -163,7 +163,7 @@ public class Quloq extends Service {
         Intent i = new Intent().putExtra("chaqirildi", labbay == null ? 100 : Math.max(100, labbay.getDuration()));
         if (TugmaXizmati.xizmat != null) TugmaXizmati.xizmat.panel(i);
         else android.widget.Toast.makeText(this, "Avval ilovada «Ovoz tugmalarini yoqish»ni bosing", android.widget.Toast.LENGTH_LONG).show();
-        h.postDelayed(() -> { if (MainActivity.ochiq == null) band(false); }, 2500);
+        h.postDelayed(() -> { if (!MainActivity.korinadi()) band(false); }, 2500);
     }
 
     @Override public void onDestroy() {
