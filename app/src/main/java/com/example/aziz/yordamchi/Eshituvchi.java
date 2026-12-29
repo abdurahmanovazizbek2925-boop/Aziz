@@ -82,6 +82,7 @@ final class Eshituvchi {
             float kuchaytir = 3f;
             long boshi = System.currentTimeMillis(), oxirgiSoz = boshi;
             boolean gapirdi = false;
+            String oldingi = "";
             while (ishla) {
                 int n = mik.read(b, 0, b.length);
                 if (n <= 0) throw new IllegalStateException();
@@ -89,7 +90,7 @@ final class Eshituvchi {
                 for (int i = 0; i < n; i++) kv += (double) b[i] * b[i];
                 float rms = (float) Math.sqrt(kv / n);
                 // past ovozni kuchaytiramiz, balandni kesib yubormaymiz
-                float kerak = Math.max(1f, Math.min(10f, 3500f / Math.max(rms, 1f)));
+                float kerak = Math.max(1f, Math.min(14f, 4500f / Math.max(rms, 1f)));
                 kuchaytir += (kerak - kuchaytir) * (kerak < kuchaytir ? 0.6f : 0.08f);
                 for (int i = 0; i < n; i++)
                     b[i] = (short) Math.max(-32768, Math.min(32767, (int) (b[i] * kuchaytir)));
@@ -104,9 +105,13 @@ final class Eshituvchi {
                     }
                 } else {
                     String q = new JSONObject(tanish.getPartialResult()).optString("partial");
-                    if (!q.isEmpty()) { gapirdi = true; oxirgiSoz = hozir; yubor(() -> t.qisman(q)); }
+                    if (!q.isEmpty()) {
+                        gapirdi = true;
+                        if (!q.equals(oldingi)) { oldingi = q; oxirgiSoz = hozir; }
+                        yubor(() -> t.qisman(q));
+                    }
                 }
-                if (!doimiy && (!gapirdi && hozir - boshi > 8000 || gapirdi && hozir - oxirgiSoz > 2500 || hozir - boshi > 15000)) {
+                if (!doimiy && (!gapirdi && hozir - boshi > 10000 || gapirdi && hozir - oxirgiSoz > 1400 || hozir - boshi > 18000)) {
                     List<String> l = matnlar(tanish.getFinalResult());
                     yubor(l.isEmpty() ? t::xato : () -> t.natija(l));
                     break;

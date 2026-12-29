@@ -33,8 +33,8 @@ final class Suhbat {
             HttpURLConnection u = (HttpURLConnection) new URL(
                     "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection();
             u.setRequestMethod("POST");
-            u.setConnectTimeout(8000);
-            u.setReadTimeout(20000);
+            u.setConnectTimeout(4000);
+            u.setReadTimeout(7000);
             u.setDoOutput(true);
             u.setRequestProperty("Content-Type", "application/json");
             u.setRequestProperty("x-goog-api-key", kalit);
