@@ -13,6 +13,7 @@ adb shell am start -W -n $P/$C.MainActivity; sleep 40; surat
 adb shell am start -W -n $P/$C.Sozlama; sleep 5; surat
 adb shell am start -W -n $P/$C.Chat; sleep 5; surat
 adb shell am start -W -n $P/$C.Video --ei sinov 1; sleep 90; surat
+adb exec-out run-as $P cat cache/tayyor.mp4 > b.mp4
 adb shell am force-stop $P
 adb shell am start -W -n $P/$C.Video --ei sinov 2; sleep 100; surat
 adb shell run-as $P ls -l cache | sed 's/^/NATIJA-FAYL: /'
@@ -33,3 +34,7 @@ c=Image.new('RGB',(1120,2*max(i.height for i in a)))
 for n,i in enumerate(a): c.paste(i,(n%4*280,n//4*max(x.height for x in a)))
 c.save('e.jpg',quality=55); print('NATIJA-RASMLAR', f)"
 echo RASM-BOSH; base64 -w 200 e.jpg | sed 's/^/R:/'; echo RASM-OXIR
+which ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg >/dev/null
+ffmpeg -v error -y -i b.mp4 -vf scale=360:640 -c:v libx264 -crf 30 -c:a aac -b:a 48k -movflags +faststart bk.mp4
+echo "NATIJA-BIRINCHI: $(ffprobe -v error -show_entries format=duration,size:stream=codec_type,width,height -of compact bk.mp4 | tr "\n" " ")"
+base64 -w 200 bk.mp4 | sed 's/^/V:/'

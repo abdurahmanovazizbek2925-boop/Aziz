@@ -96,7 +96,7 @@ public class Video extends Oyna {
                     kliplar.add(kadr(9));
                 }
                 band = true;
-                yasash(m, wav("ovoz.wav", 24000, 1, 7));
+                yasash(m, wav("ovoz.wav", 24000, 1, 7), tayyorla(m));
             } catch (Exception e) { android.util.Log.e("Video", "sinov", e); }
         }, 1500);
     }
