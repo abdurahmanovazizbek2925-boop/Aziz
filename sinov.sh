@@ -18,6 +18,8 @@ adb shell am start -W -n $P/$C.Video --ei sinov 2; sleep 100; surat
 adb shell run-as $P ls -l cache | sed 's/^/NATIJA-FAYL: /'
 adb exec-out run-as $P cat cache/tayyor.mp4 > t.mp4
 echo "NATIJA-VIDEO: $(ffprobe -v error -show_entries format=duration,size:stream=codec_type,width,height -of compact t.mp4 | tr '\n' ' ')"
+which ffmpeg || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+echo "NATIJA-VIDEO2: $(ffprobe -v error -show_entries format=duration:stream=codec_type,width,height -of compact t.mp4 | tr "\n" " ")"
 ffmpeg -v error -ss 3 -i t.mp4 -frames:v 1 k1.png; ffmpeg -v error -ss 9 -i t.mp4 -frames:v 1 k2.png
 echo "NATIJA-JARAYON: $(adb shell pidof $P)"
 adb logcat -d | grep -E "FATAL|AndroidRuntime:|E Video|I Video" | tail -40
