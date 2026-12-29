@@ -84,8 +84,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     private BroadcastReceiver smsNatija;
     private Runnable tasdiqIshi;
     private boolean geminidan;
-    private TextToSpeech tts;
-    private boolean ttsTayyor;
+    private Ovoz ovozchi;
     private Runnable ttsKeyin;
     private List<String> taxminlar = new ArrayList<>();
     private static int ochiqlar;
@@ -141,18 +140,9 @@ public class MainActivity extends Activity implements RecognitionListener {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(smsNatija, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(smsNatija, f);
 
-        tts = new TextToSpeech(this, st -> {
-            if (st != TextToSpeech.SUCCESS) return;
-            for (String til : new String[]{"uz", "tr"})
-                if (tts.setLanguage(new Locale(til)) >= TextToSpeech.LANG_AVAILABLE) { ttsTayyor = true; break; }
-        });
-        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) { }
-            @Override public void onDone(String id) { h.post(() -> gapTugadi()); }
-            @Override public void onError(String id) { h.post(() -> gapTugadi()); }
-        });
+        ovozchi = new Ovoz(this);
         kirishIshi(getIntent());
-        if (!panel && !kim().bor) startActivity(new Intent(this, Tanishuv.class));
+        if (!panel && !toliq()) startActivity(new Intent(this, Tanishuv.class));
     }
 
     @Override
@@ -263,7 +253,7 @@ public class MainActivity extends Activity implements RecognitionListener {
             ogohlik.setVisibility(xizmat && qulf ? View.GONE : View.VISIBLE);
         }
         SharedPreferences s = getSharedPreferences("sozlama", MODE_PRIVATE);
-        if (!panel && kim().bor && !s.getBoolean("qulf_korildi", false)) {
+        if (!panel && toliq() && !s.getBoolean("qulf_korildi", false)) {
             s.edit().putBoolean("qulf_korildi", true).apply();
             startActivity(new Intent(this, Qulf.class));
         }
@@ -277,14 +267,18 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
 
     /** telefon ovozi bilan o'qiydi (bo'lmasa jim), tugagach keyingi ish */
-    private void gapir(String matn, Runnable keyin) {
+    private boolean doimOvoz() { return Ovoz.sozlama(this).getBoolean("doim_ovoz", true); }
+
+    private void gapir(String matn, Runnable keyin) { gapir(matn, false, keyin); }
+
+    private void gapir(String matn, boolean tabiiy, Runnable keyin) {
         javob.setText(matn);
         tugatOvoz();
         ttsKeyin = keyin;
-        if (ttsTayyor) {
+        if (doimOvoz()) {
             shar.kuch = 0.45f;
-            tts.speak(matn, TextToSpeech.QUEUE_FLUSH, null, "g");
-        } else h.postDelayed(this::gapTugadi, 300);
+            ovozchi.gapir(matn, tabiiy, this::gapTugadi);
+        } else h.postDelayed(this::gapTugadi, 700);
     }
 
     /** har bir ishdan oldin tasdiqlash (video boshqaruvidan tashqari) */
@@ -471,18 +465,10 @@ public class MainActivity extends Activity implements RecognitionListener {
         setContentView(asos);
     }
 
-    private void sozlamalar() {
-        String[] q = {"Ovoz tugmalarini yoqish", "Qulf va ovoz sozlamalari", "Ma'lumotlarim", "Gemini kaliti", onlaynYozuvi()};
-        new AlertDialog.Builder(this).setTitle("Sozlamalar").setItems(q, (d, n) -> {
-            if (n == 0) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
-            else if (n == 1) startActivity(new Intent(this, Qulf.class));
-            else if (n == 2) startActivity(new Intent(this, Tanishuv.class));
-            else if (n == 3) kalitSora();
-            else {
-                getSharedPreferences("sozlama", MODE_PRIVATE).edit().putBoolean("onlayn", !onlayn()).apply();
-                holatYozuvi.setText(onlaynYozuvi());
-            }
-        }).show();
+    private void sozlamalar() { startActivity(new Intent(this, Sozlama.class)); }
+
+    private boolean toliq() {
+        return kim().bor && !kim().google.isEmpty() && !Ovoz.sozlama(this).getString("kalit", "").isEmpty();
     }
 
     static boolean korinadi() { return ochiqlar > 0; }
@@ -585,7 +571,11 @@ public class MainActivity extends Activity implements RecognitionListener {
             rang(0.3f, 0.6f, 1f);
             if (keyin != null) keyin.run();
         };
-        if (raqam < 0) { oxiri.run(); return; }
+        if (raqam < 0) {
+            if (doimOvoz()) ovozchi.gapir(matn, false, oxiri);
+            else oxiri.run();
+            return;
+        }
         try (AssetFileDescriptor f = getAssets().openFd("s" + raqam + ".mp3")) {
             ovoz = new MediaPlayer();
             ovoz.setDataSource(f.getFileDescriptor(), f.getStartOffset(), f.getLength());
@@ -599,6 +589,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
 
     private void tugatOvoz() {
+        if (ovozchi != null) ovozchi.toxta();
         if (ovoz != null) { ovoz.release(); ovoz = null; }
     }
 
@@ -622,7 +613,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         h.removeCallbacksAndMessages(null);
         tugatOvoz();
         ttsKeyin = null;
-        if (tts != null) tts.stop();
+        if (ovozchi != null) ovozchi.toxta();
         tinglashniToxtat();
         shar.kuch = 0;
     }
@@ -954,7 +945,8 @@ public class MainActivity extends Activity implements RecognitionListener {
                     buyruq(Matn.toza(b), b);
                 } else if (!javobi.isEmpty()) {
                     holat = Holat.BUYRUQ;
-                    gapir(javobi, this::tingla);   // suhbat davom etadi
+                    boolean erkin = Ovoz.sozlama(this).getBoolean("erkin", true);
+                    gapir(javobi, true, erkin ? this::tingla : (Runnable) () -> tugadi(2500));
                 } else ayt(j.optString("xato", "Tushunmadim") + " Qayta ayting.", TOPILMADI, this::tingla);
             });
         }).start();
@@ -1199,7 +1191,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
     @Override protected void onDestroy() {
         toxtat();
-        if (tts != null) tts.shutdown();
+        if (ovozchi != null) ovozchi.yop();
         unregisterReceiver(smsNatija);
         if (ochiq == this) ochiq = null;
         super.onDestroy();

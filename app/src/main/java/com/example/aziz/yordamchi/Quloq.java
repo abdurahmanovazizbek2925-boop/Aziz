@@ -38,6 +38,7 @@ public class Quloq extends Service {
     static String ism(Context c) { return c.getSharedPreferences("odam", MODE_PRIVATE).getString("yordamchi", "Jarvis"); }
 
     static void boshla(Context c) {
+        if (!Ovoz.sozlama(c).getBoolean("chaqiruv", true)) return;
         if (c.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return;
         try {
             Intent i = new Intent(c, Quloq.class);
