@@ -137,9 +137,20 @@ public class Video extends Oyna {
         boolean kerak = ovozga.isChecked() && !matn.isEmpty();
         new Thread(() -> {
             File o = kerak ? ovoz.faylga(matn) : null;
+            List<Uri> manba = new ArrayList<>(kliplar);
+            List<String> gap = gaplar(matn);
+            try {
+                if (manba.isEmpty()) for (int i = 0; i < gap.size(); i++) manba.add(kadr(i));
+                // rasmlarga yozuv oldindan chiziladi: har bir kadrda faqat o'z gapi turadi
+                for (int i = 0; i < manba.size(); i++)
+                    if (rasmmi(manba.get(i))) manba.set(i, tayyorRasm(manba.get(i), i, yozuvi(gap, i, manba.size())));
+            } catch (Exception | OutOfMemoryError e) {
+                runOnUiThread(() -> { band = false; holat.setText("Rasmni o'qib bo'lmadi."); });
+                return;
+            }
             runOnUiThread(() -> {
                 if (isDestroyed()) return;
-                try { yasash(matn, o); }
+                try { yasash(matn, o, manba); }
                 catch (Exception e) { band = false; holat.setText("Video yasalmadi: " + e.getMessage()); }
             });
         }).start();
@@ -161,6 +172,69 @@ public class Video extends Oyna {
             uz += w.length();
         }
         return o.toString();
+    }
+
+    /** gaplar kadrlarga teng bo'linadi */
+    private static String yozuvi(List<String> gap, int i, int soni) {
+        if (gap.isEmpty()) return "";
+        int bosh = i * gap.size() / soni, oxir = Math.max(bosh + 1, (i + 1) * gap.size() / soni);
+        return String.join(" ", gap.subList(bosh, oxir));
+    }
+
+    private Bitmap och(Uri u) throws Exception {
+        if (Build.VERSION.SDK_INT >= 28) {
+            android.graphics.ImageDecoder.Source m = "file".equals(u.getScheme())
+                    ? android.graphics.ImageDecoder.createSource(new File(u.getPath()))
+                    : android.graphics.ImageDecoder.createSource(getContentResolver(), u);
+            return android.graphics.ImageDecoder.decodeBitmap(m, (d, info, src) -> {
+                d.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                float k = Math.max(720f / w, 1280f / h);
+                if (k < 1) d.setTargetSize(Math.round(w * k), Math.round(h * k));
+            });
+        }
+        android.graphics.BitmapFactory.Options t = new android.graphics.BitmapFactory.Options();
+        t.inSampleSize = 2;
+        try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+            Bitmap b = android.graphics.BitmapFactory.decodeStream(in, null, t);
+            if (b == null) throw new java.io.IOException("rasm");
+            return b;
+        }
+    }
+
+    /** 720x1280 kadr: rasm markazdan qirqiladi, yozuv chetlardan uzoqroqqa chiziladi */
+    private Uri tayyorRasm(Uri u, int n, String matn) throws Exception {
+        Bitmap asl = och(u);
+        Bitmap b = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(b);
+        float k = Math.max(720f / asl.getWidth(), 1280f / asl.getHeight());
+        float w = asl.getWidth() * k, h = asl.getHeight() * k;
+        c.drawBitmap(asl, null, new android.graphics.RectF((720 - w) / 2, (1280 - h) / 2,
+                (720 + w) / 2, (1280 + h) / 2), new Paint(Paint.FILTER_BITMAP_FLAG));
+        if (!matn.isEmpty()) {
+            android.text.TextPaint p = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+            p.setColor(Color.WHITE);
+            p.setFakeBoldText(true);
+            android.text.StaticLayout l;
+            float olcham = 48;
+            do {
+                p.setTextSize(olcham);
+                l = android.text.StaticLayout.Builder.obtain(matn, 0, matn.length(), p, 520)
+                        .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).build();
+                olcham -= 4;
+            } while (l.getHeight() > 420 && olcham > 20);
+            float y = Math.min(950, 1100 - l.getHeight());
+            Paint fon = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fon.setColor(0xAA000000);
+            c.drawRoundRect(76, y - 20, 644, y + l.getHeight() + 20, 24, 24, fon);
+            c.save();
+            c.translate(100, y);
+            l.draw(c);
+            c.restore();
+        }
+        File f = new File(getCacheDir(), "tayyor_kadr" + n + ".jpg");
+        try (FileOutputStream o = new FileOutputStream(f)) { b.compress(Bitmap.CompressFormat.JPEG, 92, o); }
+        return Uri.fromFile(f);
     }
 
     private long davomiylik(File f) {
@@ -224,10 +298,8 @@ public class Video extends Oyna {
         return new Effects(a, video);
     }
 
-    private void yasash(String matn, File ovozFayl) throws Exception {
+    private void yasash(String matn, File ovozFayl, List<Uri> manba) throws Exception {
         List<String> gap = gaplar(matn);
-        List<Uri> manba = new ArrayList<>(kliplar);
-        if (manba.isEmpty()) for (int i = 0; i < gap.size(); i++) manba.add(kadr(i));
         long ovozMs = ovozFayl == null ? 0 : davomiylik(ovozFayl);
         long rasmMs = ovozMs > 0 ? Math.max(1500, (ovozMs + 600) / manba.size()) : 3500;
         List<EditedMediaItem> qator = new ArrayList<>();
@@ -238,10 +310,8 @@ public class Video extends Oyna {
             e.add(Presentation.createForWidthAndHeight(720, 1280,
                     rasm ? Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP : Presentation.LAYOUT_SCALE_TO_FIT));
             if (rasm) e.add(harakat(rasmMs, i));
-            if (!gap.isEmpty()) {
-                // gaplar kadrlarga teng bo'linadi
-                int bosh = i * gap.size() / manba.size(), oxir = Math.max(bosh + 1, (i + 1) * gap.size() / manba.size());
-                SpannableString s = new SpannableString(" " + qatorlar(String.join(" ", gap.subList(bosh, oxir))) + " ");
+            if (!rasm && !gap.isEmpty()) {
+                SpannableString s = new SpannableString(" " + qatorlar(yozuvi(gap, i, manba.size())) + " ");
                 for (Object o : new Object[]{new AbsoluteSizeSpan(44), new ForegroundColorSpan(Color.WHITE), new BackgroundColorSpan(0xAA000000)})
                     s.setSpan(o, 0, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 e.add(new OverlayEffect(ImmutableList.of(TextOverlay.createStaticTextOverlay(s,
