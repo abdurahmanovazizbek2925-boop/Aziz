@@ -60,6 +60,47 @@ final class Suhbat {
         }
     }
 
+    /** oddiy matnli suhbat yoki rasm tahlili; javob yoki xato matni qaytadi */
+    static String erkin(String kalit, String qoida, JSONArray tarix, String gap, java.util.List<String> rasmlar) {
+        try {
+            JSONArray qism = new JSONArray().put(new JSONObject().put("text", gap));
+            if (rasmlar != null) for (String r : rasmlar)
+                qism.put(new JSONObject().put("inline_data", new JSONObject().put("mime_type", "image/jpeg").put("data", r)));
+            JSONArray c = new JSONArray();
+            synchronized (tarix) { for (int i = 0; i < tarix.length(); i++) c.put(tarix.get(i)); }
+            c.put(new JSONObject().put("role", "user").put("parts", qism));
+            JSONObject tana = new JSONObject()
+                    .put("system_instruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", "O'zbekcha javob ber. " + qoida))))
+                    .put("contents", c);
+            HttpURLConnection u = (HttpURLConnection) new URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection();
+            u.setRequestMethod("POST");
+            u.setConnectTimeout(8000);
+            u.setReadTimeout(rasmlar == null ? 20000 : 60000);
+            u.setDoOutput(true);
+            u.setRequestProperty("Content-Type", "application/json");
+            u.setRequestProperty("x-goog-api-key", kalit);
+            u.getOutputStream().write(tana.toString().getBytes("UTF-8"));
+            int kod = u.getResponseCode();
+            if (kod != 200) return kod == 429 ? "Gemini limiti tugadi, birozdan keyin urining."
+                    : kod == 400 || kod == 403 ? "Gemini kaliti noto'g'ri." : "Gemini xatosi: " + kod;
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            InputStream in = u.getInputStream();
+            byte[] b = new byte[4096];
+            for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+            String matn = new JSONObject(o.toString("UTF-8")).getJSONArray("candidates").getJSONObject(0)
+                    .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim();
+            synchronized (tarix) {
+                tarix.put(xabar("user", gap));
+                tarix.put(xabar("model", matn));
+                while (tarix.length() > 12) tarix.remove(0);
+            }
+            return matn;
+        } catch (Exception e) {
+            return "Internet bilan muammo.";
+        }
+    }
+
     private static JSONObject xabar(String kim, String matn) throws Exception {
         return new JSONObject().put("role", kim).put("parts", new JSONArray().put(new JSONObject().put("text", matn)));
     }

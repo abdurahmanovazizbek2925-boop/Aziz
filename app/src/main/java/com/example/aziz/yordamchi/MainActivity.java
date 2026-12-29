@@ -458,6 +458,16 @@ public class MainActivity extends Activity implements RecognitionListener {
         asos.addView(kirit, kp);
         asos.addView(tugma("Ovoz tugmalarini yoqish", Color.rgb(45, 55, 120),
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
+        LinearLayout ish = new LinearLayout(this);
+        Object[][] bolim = {{"💬 Chat", Chat.class}, {"📊 Insta", Tahlil.class}, {"🎬 Video", Video.class}};
+        for (Object[] x : bolim) {
+            Button bt = tugma((String) x[0], Color.rgb(35, 95, 130), v -> startActivity(new Intent(this, (Class<?>) x[1])));
+            LinearLayout.LayoutParams pp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            pp.topMargin = dp(8);
+            if (ish.getChildCount() > 0) pp.leftMargin = dp(8);
+            ish.addView(bt, pp);
+        }
+        asos.addView(ish);
         asos.addView(tugma("🔒 Qulf va ovoz sozlamalari", Color.rgb(90, 45, 120),
                 v -> startActivity(new Intent(this, Qulf.class))));
         LinearLayout qator = new LinearLayout(this);
@@ -816,6 +826,14 @@ public class MainActivity extends Activity implements RecognitionListener {
             return;
         }
         if (t.matches(OCHISH)) { qulfOchishSora(); return; }
+        Class<?> oyna = t.matches("(suhbat|chat)(ni)? (och|boshla)|(kel )?(gaplashamiz|suhbatlashamiz|gaplashaylik)") ? Chat.class
+                : t.matches(".*instagram\\w* (tahlil|statistika|tekshir).*") ? Tahlil.class
+                : t.matches("(video|vidyo) (yasa|yasash|ishla|montaj)( qil)?|montaj( qil)?") ? Video.class : null;
+        if (oyna != null) {
+            startActivity(new Intent(this, oyna));
+            tugadi(300);
+            return;
+        }
         if (t.matches(".*\\b(och|oching|ochib ber|ishga tushir|kir|kirgin)\\b.*")) {
             boolean kir = t.matches(".*\\b(kir|kirgin)\\b.*");
             boolean chat = t.matches(".*\\b(ekrandagi|chat\\w*|yozishma\\w*)\\b.*");
