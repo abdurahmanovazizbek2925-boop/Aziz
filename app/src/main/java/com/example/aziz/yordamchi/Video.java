@@ -137,14 +137,9 @@ public class Video extends Oyna {
         boolean kerak = ovozga.isChecked() && !matn.isEmpty();
         new Thread(() -> {
             File o = kerak ? ovoz.faylga(matn) : null;
-            List<Uri> manba = new ArrayList<>(kliplar);
-            List<String> gap = gaplar(matn);
-            try {
-                if (manba.isEmpty()) for (int i = 0; i < gap.size(); i++) manba.add(kadr(i));
-                // rasmlarga yozuv oldindan chiziladi: har bir kadrda faqat o'z gapi turadi
-                for (int i = 0; i < manba.size(); i++)
-                    if (rasmmi(manba.get(i))) manba.set(i, tayyorRasm(manba.get(i), i, yozuvi(gap, i, manba.size())));
-            } catch (Exception | OutOfMemoryError e) {
+            List<Uri> manba;
+            try { manba = tayyorla(matn); }
+            catch (Exception | OutOfMemoryError e) {
                 runOnUiThread(() -> { band = false; holat.setText("Rasmni o'qib bo'lmadi."); });
                 return;
             }
@@ -172,6 +167,16 @@ public class Video extends Oyna {
             uz += w.length();
         }
         return o.toString();
+    }
+
+    /** rasmlarga yozuv oldindan chiziladi: har bir kadrda faqat o'z gapi turadi */
+    private List<Uri> tayyorla(String matn) throws Exception {
+        List<String> gap = gaplar(matn);
+        List<Uri> manba = new ArrayList<>(kliplar);
+        if (manba.isEmpty()) for (int i = 0; i < gap.size(); i++) manba.add(kadr(i));
+        for (int i = 0; i < manba.size(); i++)
+            if (rasmmi(manba.get(i))) manba.set(i, tayyorRasm(manba.get(i), i, yozuvi(gap, i, manba.size())));
+        return manba;
     }
 
     /** gaplar kadrlarga teng bo'linadi */
