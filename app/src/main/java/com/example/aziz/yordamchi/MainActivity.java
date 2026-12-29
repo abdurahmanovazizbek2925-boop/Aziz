@@ -252,8 +252,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
     }
 
-    @Override protected void onResume() {
-        super.onResume();
+    private void qulfHolati() {
         if (ogohlik != null) ogohlik.setVisibility(
                 getSystemService(android.app.KeyguardManager.class).isDeviceSecure() ? View.GONE : View.VISIBLE);
         SharedPreferences s = getSharedPreferences("sozlama", MODE_PRIVATE);
@@ -1177,6 +1176,7 @@ public class MainActivity extends Activity implements RecognitionListener {
 
     @Override protected void onResume() {
         super.onResume();
+        qulfHolati();
         shar.onResume();
         Quloq.boshla(this);
     }
