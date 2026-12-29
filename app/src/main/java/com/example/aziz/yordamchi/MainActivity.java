@@ -166,12 +166,30 @@ public class MainActivity extends Activity implements RecognitionListener {
                 toxtat();
                 sora("«" + ilova + "» ni o'rnataymi?", () -> ekranda(x -> x.ornat()));
             }, 250);
+        } else if (i.getBooleanExtra("chaqirildi", false)) {
+            i.removeExtra("chaqirildi");
+            h.postDelayed(() -> {
+                toxtat();
+                holat = Holat.BUYRUQ;
+                ovozniKotar();
+                ayt("Labbay!", LABBAY, this::boshla);
+            }, 150);
         } else if (i.getBooleanExtra("tingla", false)) h.postDelayed(this::boshla, 120);
     }
 
     @Override
     public void onRequestPermissionsResult(int kod, String[] r, int[] n) {
         Quloq.boshla(this);
+    }
+
+    /** uzoqdan ham eshitilishi uchun media ovozi kamida 80% */
+    private void ovozniKotar() {
+        try {
+            android.media.AudioManager a = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            int eng = a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC);
+            if (a.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) < eng * 8 / 10)
+                a.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, eng * 8 / 10, 0);
+        } catch (Exception ignored) { }
     }
 
     private void gapTugadi() {
@@ -234,11 +252,14 @@ public class MainActivity extends Activity implements RecognitionListener {
         b.setText(matn);
         b.setAllCaps(false);
         b.setTextColor(Color.WHITE);
-        b.setTextSize(16);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(rang);
+        b.setTextSize(15);
+        b.setStateListAnimator(null);
+        int och = Color.rgb(Math.min(255, Color.red(rang) + 45), Math.min(255, Color.green(rang) + 30), Math.min(255, Color.blue(rang) + 55));
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{rang, och});
         g.setCornerRadius(dp(26));
-        b.setBackground(g);
+        g.setStroke(dp(1), 0x33FFFFFF);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x55FFFFFF), g, null));
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(52));
         p.topMargin = dp(8);
         b.setLayoutParams(p);
@@ -246,39 +267,78 @@ public class MainActivity extends Activity implements RecognitionListener {
         return b;
     }
 
+    /** yarim shaffof "shisha" fon */
+    private GradientDrawable shisha(int radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(0x16FFFFFF);
+        g.setCornerRadius(dp(radius));
+        g.setStroke(dp(1), 0x2E9FB4FF);
+        return g;
+    }
+
+    private TextView chip(String belgi, String buyruqMatni) {
+        TextView c = new TextView(this);
+        c.setText(belgi + "  " + buyruqMatni);
+        c.setTextColor(0xFFE6E9FF);
+        c.setTextSize(13);
+        c.setSingleLine(true);
+        c.setPadding(dp(14), dp(10), dp(14), dp(10));
+        c.setBackground(shisha(22));
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+        p.rightMargin = dp(8);
+        c.setLayoutParams(p);
+        c.setOnClickListener(v -> {
+            kirit.setText(buyruqMatni);
+            kirit.requestFocus();
+            kirit.setSelection(kirit.length());
+        });
+        return c;
+    }
+
+    private String onlaynYozuvi() {
+        return onlayn() ? "Eshitish: Google (internet bilan)" : "Eshitish: internetsiz ✓";
+    }
+
     private void yasaEkran() {
+        getWindow().setStatusBarColor(0xFF0B0F2E);
+        getWindow().setNavigationBarColor(0xFF05060F);
         LinearLayout asos = new LinearLayout(this);
         asos.setOrientation(LinearLayout.VERTICAL);
-        asos.setBackgroundColor(Color.rgb(8, 10, 26));
-        asos.setPadding(dp(16), dp(36), dp(16), dp(16));
+        asos.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF0B0F2E, 0xFF1A0F3D, 0xFF05060F}));
+        asos.setPadding(dp(18), dp(36), dp(18), dp(14));
 
         TextView sarlavha = new TextView(this);
         sarlavha.setText(Quloq.ism(this));
-        sarlavha.setTextColor(Color.WHITE);
-        sarlavha.setTextSize(26);
+        sarlavha.setTextSize(32);
+        sarlavha.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD));
+        sarlavha.setLetterSpacing(0.08f);
         sarlavha.setGravity(Gravity.CENTER);
-        asos.addView(sarlavha);
+        sarlavha.setTextColor(Color.WHITE);
+        sarlavha.setShadowLayer(dp(12), 0, 0, 0xFF6F7BFF);
+        asos.addView(sarlavha, new LinearLayout.LayoutParams(-1, -2));
+
+        holatYozuvi = new TextView(this);
+        holatYozuvi.setTextColor(0xFF8FB8FF);
+        holatYozuvi.setTextSize(14);
+        holatYozuvi.setGravity(Gravity.CENTER);
+        holatYozuvi.setText("Sharni bosing yoki ismimni ayting");
+        asos.addView(holatYozuvi);
 
         shar = new Shar(this);
         shar.setOnClickListener(v -> boshla());
-        asos.addView(shar, new LinearLayout.LayoutParams(-1, 0, 1.2f));
-
-        holatYozuvi = new TextView(this);
-        holatYozuvi.setTextColor(Color.rgb(140, 170, 255));
-        holatYozuvi.setTextSize(15);
-        holatYozuvi.setGravity(Gravity.CENTER);
-        holatYozuvi.setText("Sharni bosing va gapiring");
-        asos.addView(holatYozuvi);
+        asos.addView(shar, new LinearLayout.LayoutParams(-1, 0, 1.5f));
 
         ScrollView s = new ScrollView(this);
         LinearLayout ich = new LinearLayout(this);
         ich.setOrientation(LinearLayout.VERTICAL);
         javob = new TextView(this);
         javob.setTextColor(Color.WHITE);
-        javob.setTextSize(19);
+        javob.setTextSize(18);
         javob.setGravity(Gravity.CENTER);
-        javob.setPadding(0, dp(10), 0, dp(6));
-        javob.setText("Masalan:\n«Instagramni och»\n«Aliga telefon qil»\n«Oxiri 45 67 raqamga telefon qil»\n«Aliga sms yoz»");
+        javob.setPadding(dp(14), dp(12), dp(14), dp(12));
+        javob.setBackground(shisha(20));
+        javob.setText(kim().bor ? "Salom, " + kim().ism + "! Nima qilay?" : "Salom! Nima qilay?");
         ich.addView(javob);
         tugmalar = new LinearLayout(this);
         tugmalar.setOrientation(LinearLayout.VERTICAL);
@@ -286,12 +346,26 @@ public class MainActivity extends Activity implements RecognitionListener {
         s.addView(ich);
         asos.addView(s, new LinearLayout.LayoutParams(-1, 0, 1f));
 
+        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout chiplar = new LinearLayout(this);
+        chiplar.addView(chip("📞", "Onamga telefon qil"));
+        chiplar.addView(chip("📱", "Instagramni och"));
+        chiplar.addView(chip("✉️", "Aliga sms yoz"));
+        chiplar.addView(chip("▶️", "YouTubedan multfilm qo'yib ber"));
+        hs.addView(chiplar);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2);
+        hp.topMargin = dp(8);
+        asos.addView(hs, hp);
+
         kirit = new EditText(this);
         kirit.setHint("yoki shu yerga yozing…");
         kirit.setTextColor(Color.WHITE);
-        kirit.setHintTextColor(Color.GRAY);
+        kirit.setHintTextColor(0xFF8A90B5);
         kirit.setSingleLine(true);
         kirit.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        kirit.setBackground(shisha(28));
+        kirit.setPadding(dp(20), dp(14), dp(20), dp(14));
         kirit.setOnEditorActionListener((v, id, e) -> {
             String t = kirit.getText().toString().trim();
             if (!t.isEmpty()) {
@@ -301,12 +375,31 @@ public class MainActivity extends Activity implements RecognitionListener {
             }
             return true;
         });
-        asos.addView(kirit);
-        asos.addView(tugma("Ovoz tugmalarini yoqish", Color.rgb(45, 55, 110),
+        LinearLayout.LayoutParams kp = new LinearLayout.LayoutParams(-1, -2);
+        kp.topMargin = dp(10);
+        asos.addView(kirit, kp);
+        asos.addView(tugma("Ovoz tugmalarini yoqish", Color.rgb(45, 55, 120),
                 v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))));
-        asos.addView(tugma("Ma'lumotlarim va yordamchi ismi", Color.rgb(45, 55, 110),
-                v -> startActivity(new Intent(this, Tanishuv.class))));
-        asos.addView(tugma("Suhbat kaliti (Gemini)", Color.rgb(45, 55, 110), v -> kalitSora()));
+        LinearLayout qator = new LinearLayout(this);
+        Button b1 = tugma("Ma'lumotlarim", Color.rgb(40, 45, 95), v -> startActivity(new Intent(this, Tanishuv.class)));
+        Button b2 = tugma("Gemini kaliti", Color.rgb(40, 45, 95), v -> kalitSora());
+        LinearLayout.LayoutParams p1 = new LinearLayout.LayoutParams(0, dp(48), 1f), p2 = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        p1.topMargin = p2.topMargin = dp(8);
+        p2.leftMargin = dp(8);
+        qator.addView(b1, p1);
+        qator.addView(b2, p2);
+        asos.addView(qator);
+        TextView rejim = new TextView(this);
+        rejim.setText(onlaynYozuvi());
+        rejim.setTextColor(0xFF7FE0C0);
+        rejim.setTextSize(13);
+        rejim.setGravity(Gravity.CENTER);
+        rejim.setPadding(0, dp(12), 0, dp(2));
+        rejim.setOnClickListener(v -> {
+            getSharedPreferences("sozlama", MODE_PRIVATE).edit().putBoolean("onlayn", !onlayn()).apply();
+            rejim.setText(onlaynYozuvi());
+        });
+        asos.addView(rejim);
         setContentView(asos);
     }
 
@@ -331,7 +424,9 @@ public class MainActivity extends Activity implements RecognitionListener {
         asos.setOrientation(LinearLayout.VERTICAL);
         asos.setPadding(dp(14), dp(10), dp(14), dp(14));
         GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.rgb(8, 10, 26));
+        g.setOrientation(GradientDrawable.Orientation.TL_BR);
+        g.setColors(new int[]{0xF20B0F2E, 0xF21E1145, 0xF2080A18});
+        g.setStroke(dp(1), 0x669F8CFF);
         g.setCornerRadii(new float[]{dp(28), dp(28), dp(28), dp(28), 0, 0, 0, 0});
         asos.setBackground(g);
 
@@ -339,7 +434,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         qator.setGravity(Gravity.CENTER_VERTICAL);
         shar = new Shar(this);
         shar.setOnClickListener(v -> qaytaTingla());
-        qator.addView(shar, new LinearLayout.LayoutParams(dp(96), dp(96)));
+        qator.addView(shar, new LinearLayout.LayoutParams(dp(112), dp(112)));
         LinearLayout yozuv = new LinearLayout(this);
         yozuv.setOrientation(LinearLayout.VERTICAL);
         yozuv.setPadding(dp(12), 0, dp(8), 0);
@@ -439,15 +534,76 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
 
     private void toxtat() {
+        tinglashRaqami++;
         h.removeCallbacksAndMessages(null);
         tugatOvoz();
         ttsKeyin = null;
         if (tts != null) tts.stop();
-        if (tanigich != null) { tanigich.destroy(); tanigich = null; }
+        tinglashniToxtat();
         shar.kuch = 0;
     }
 
+    private Eshituvchi eshit;
+
+    private void tinglashniToxtat() {
+        if (tanigich != null) { tanigich.destroy(); tanigich = null; }
+        if (eshit != null) { eshit.toxta(); eshit = null; }
+    }
+
+    private boolean tarmoqBor() {
+        android.net.ConnectivityManager c = getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities n = c.getNetworkCapabilities(c.getActiveNetwork());
+        return n != null && n.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET);
+    }
+
+    private boolean onlayn() { return getSharedPreferences("sozlama", MODE_PRIVATE).getBoolean("onlayn", false); }
+
+    /** asosan internetsiz; foydalanuvchi yoqsa va tarmoq bo'lsa Google */
     private void tingla() {
+        tinglashniToxtat();
+        if (onlayn() && tarmoqBor() && SpeechRecognizer.isRecognitionAvailable(this)) googleTingla();
+        else oflaynTingla();
+    }
+
+    private void oflaynTingla() {
+        if (!Eshituvchi.tayyormi()) holatYozuvi.setText("Tayyorlanyapman…");
+        final int navbat = ++tinglashRaqami;
+        Eshituvchi.tayyorla(this, () -> {
+            if (navbat != tinglashRaqami || isFinishing() || isDestroyed()) return;
+            tinglashniToxtat();
+            holatYozuvi.setText("Tinglayapman…");
+            rang(0.2f, 1f, 0.7f);
+            eshit = new Eshituvchi(false, new Eshituvchi.Tinglovchi() {
+                @Override public void qisman(String q) {
+                    holatYozuvi.setText(q);
+                    if ((holat == Holat.TASDIQ || holat == Holat.SMS_TASDIQ) && Matn.toza(q).matches("ha|xa|yoq")) {
+                        tinglashniToxtat();
+                        tinglandi(Collections.singletonList(q));
+                    }
+                }
+                @Override public void natija(List<String> l) { eshit = null; tinglandi(l); }
+                @Override public void daraja(float d) { shar.kuch = d; }
+                @Override public void xato() {
+                    eshit = null;
+                    shar.kuch = 0;
+                    rang(0.3f, 0.6f, 1f);
+                    holatYozuvi.setText("Eshitmadim. Sharni bosib qayta ayting.");
+                    tugadi(6000);
+                }
+            });
+        });
+    }
+
+    private int tinglashRaqami;
+
+    private void tinglandi(List<String> l) {
+        shar.kuch = 0;
+        holatYozuvi.setText("Sharni bosing va gapiring");
+        rang(0.3f, 0.6f, 1f);
+        qabul(l);
+    }
+
+    private void googleTingla() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             holatYozuvi.setText("Ovoz tanish yo'q. Google ilovasini o'rnating yoki yozib yuboring.");
             return;
@@ -494,7 +650,7 @@ public class MainActivity extends Activity implements RecognitionListener {
         if (holat != Holat.TASDIQ && holat != Holat.SMS_TASDIQ) return;
         ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         if (l == null || l.isEmpty() || !Matn.toza(l.get(0)).matches("ha|xa|yoq")) return;
-        if (tanigich != null) { tanigich.destroy(); tanigich = null; }
+        tinglashniToxtat();
         shar.kuch = 0;
         qabul(l);
     }
@@ -684,7 +840,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     /** buyruq tanilmadi: Gemini to'g'rilaydi yoki suhbatlashadi */
     private void notanish(String asl) {
         String kalit = getSharedPreferences("sozlama", MODE_PRIVATE).getString("kalit", "");
-        if (kalit.isEmpty() || geminidan) {
+        if (kalit.isEmpty() || geminidan || !tarmoqBor()) {
             ayt("Tushunmadim: " + asl + (kalit.isEmpty() ? "\n(Suhbat uchun ilovada Gemini kalitini kiriting)" : ""),
                     TOPILMADI, () -> tugadi(5000));
             return;
@@ -811,6 +967,7 @@ public class MainActivity extends Activity implements RecognitionListener {
                 t = t.substring(0, m.start());
             }
         }
+        if (t.matches(".*(raqam|nomer|oxiri|oxirgi|tugaydigan).*") || Matn.sonSozlari(t) >= 4) t = Matn.raqamla(t);
         String raqamlar = t.replaceAll("[^0-9]", "");
         boolean oxiri = t.matches(".*\\b(oxiri|oxirgi|oxirida|tugaydigan|tugagan)\\w*.*");
         if (oxiri && raqamlar.length() >= 2) {
@@ -941,7 +1098,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     @Override protected void onPause() {
         super.onPause();
         shar.onPause();
-        if (tanigich != null) { tanigich.destroy(); tanigich = null; }
+        tinglashniToxtat();
     }
     @Override protected void onDestroy() {
         toxtat();

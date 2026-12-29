@@ -42,6 +42,50 @@ final class Matn {
         return eng;
     }
 
+    private static final String[] BIRLIK = {"nol", "bir", "ikki", "uch", "tort", "besh", "olti", "yetti", "sakkiz", "toqqiz"};
+    private static final String[] ONLIK = {"on", "yigirma", "ottiz", "qirq", "ellik", "oltmish", "yetmish", "sakson", "toqson"};
+
+    private static int qaysi(String[] a, String s) {
+        for (int i = 0; i < a.length; i++)
+            if (s.equals(a[i]) || s.equals(a[i] + "ga") || s.equals(a[i] + "ni")) return i;
+        return -1;
+    }
+
+    static int sonSozlari(String t) {
+        int n = 0;
+        for (String s : t.split(" "))
+            if (qaysi(BIRLIK, s) >= 0 || qaysi(ONLIK, s) >= 0 || s.equals("yuz")) n++;
+        return n;
+    }
+
+    /** "qirq besh oltmish yetti" -> "45 67", "toqqiz yuz toqson sakkiz" -> "998" */
+    static String raqamla(String t) {
+        StringBuilder o = new StringBuilder();
+        int son = -1;
+        for (String s : t.split(" ")) {
+            int b = qaysi(BIRLIK, s), on = qaysi(ONLIK, s);
+            if (s.equals("yuz")) son = son > 0 && son < 10 ? son * 100 : qosh(o, son, 100);
+            else if (on >= 0) {
+                int v = (on + 1) * 10;
+                son = son >= 100 && son % 100 == 0 ? son + v : qosh(o, son, v);
+            } else if (b >= 0) {
+                if (b > 0 && son >= 10 && son % 10 == 0) son += b;
+                else son = qosh(o, son, b);
+            } else {
+                if (son >= 0) o.append(son).append(' ');
+                son = -1;
+                o.append(s).append(' ');
+            }
+        }
+        if (son >= 0) o.append(son);
+        return o.toString().trim();
+    }
+
+    private static int qosh(StringBuilder o, int oldingi, int yangi) {
+        if (oldingi >= 0) o.append(oldingi).append(' ');
+        return yangi;
+    }
+
     static double nisbat(String a, String b) {
         int[] oldin = new int[b.length() + 1], hozir = new int[b.length() + 1];
         for (int j = 0; j <= b.length(); j++) oldin[j] = j;

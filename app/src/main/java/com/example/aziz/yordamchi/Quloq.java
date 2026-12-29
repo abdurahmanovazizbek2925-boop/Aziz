@@ -18,21 +18,14 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.os.Vibrator;
 
-import org.json.JSONObject;
-import org.vosk.Model;
-import org.vosk.Recognizer;
-import org.vosk.android.RecognitionListener;
-import org.vosk.android.SpeechService;
-import org.vosk.android.StorageService;
 
 /** Ilova yopiq turganda ismini eshitadi (oflayn, ovoz hech qayerga yuborilmaydi). */
-public class Quloq extends Service implements RecognitionListener {
+public class Quloq extends Service {
     private static Quloq bor;
     private static boolean band;
 
     private final Handler h = new Handler(Looper.getMainLooper());
-    private Model model;
-    private SpeechService eshit;
+    private Eshituvchi eshit;
     private BroadcastReceiver ekran;
     private long oxirgi;
 
@@ -86,40 +79,35 @@ public class Quloq extends Service implements RecognitionListener {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (model == null)
-            StorageService.unpack(this, "model-uz", "model",
-                    m -> { model = m; yangila(); },
-                    e -> android.widget.Toast.makeText(this, "Ism eshitish ishga tushmadi", android.widget.Toast.LENGTH_LONG).show());
-        else yangila();
+        Eshituvchi.tayyorla(this, this::yangila);
         return START_STICKY;
     }
 
     private void yangila() {
         if (bor != this) return;
         PowerManager p = getSystemService(PowerManager.class);
-        boolean kerak = model != null && !band && p.isInteractive();
-        try {
-            if (kerak && eshit == null) {
-                eshit = new SpeechService(new Recognizer(model, 16000f), 16000f);
-                eshit.startListening(this);
-            } else if (!kerak && eshit != null) {
-                eshit.stop();
-                eshit.shutdown();
-                eshit = null;
-            }
-        } catch (Exception e) {
+        boolean kerak = Eshituvchi.tayyormi() && !band && p.isInteractive();
+        if (kerak && eshit == null) {
+            eshit = new Eshituvchi(true, new Eshituvchi.Tinglovchi() {
+                @Override public void qisman(String s) { tekshir(s); }
+                @Override public void natija(java.util.List<String> l) { tekshir(l.get(0)); }
+                @Override public void daraja(float d) { }
+                @Override public void xato() {
+                    eshit = null;
+                    h.postDelayed(Quloq.this::yangila, 3000);   // mikrofon band bo'lishi mumkin
+                }
+            });
+        } else if (!kerak && eshit != null) {
+            eshit.toxta();
             eshit = null;
-            h.postDelayed(this::yangila, 3000);   // mikrofon band bo'lishi mumkin
         }
     }
 
-    private void tekshir(String json, String kalit) {
-        String matn;
-        try { matn = new JSONObject(json).optString(kalit); } catch (Exception e) { return; }
+    private void tekshir(String matn) {
         String nom = Matn.toza(ism(this)).replace(" ", "");
-        if (nom.isEmpty() || matn.isEmpty() || System.currentTimeMillis() - oxirgi < 3000) return;
+        if (nom.isEmpty() || band || System.currentTimeMillis() - oxirgi < 3000) return;
         String[] s = Matn.toza(matn).split(" ");
-        double chegara = nom.length() <= 4 ? 0.74 : 0.66;
+        double chegara = nom.length() <= 4 ? 0.74 : 0.6;
         for (int i = 0; i < s.length; i++) {
             double ball = Matn.nisbat(nom, s[i]);
             if (i + 1 < s.length) ball = Math.max(ball, Matn.nisbat(nom, s[i] + s[i + 1]));
@@ -133,22 +121,16 @@ public class Quloq extends Service implements RecognitionListener {
         yangila();
         Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         if (v != null) v.vibrate(60);
-        Intent i = new Intent().putExtra("tingla", true);
+        Intent i = new Intent().putExtra("chaqirildi", true);
         if (TugmaXizmati.xizmat != null) TugmaXizmati.xizmat.panel(i);
         else android.widget.Toast.makeText(this, "Avval ilovada «Ovoz tugmalarini yoqish»ni bosing", android.widget.Toast.LENGTH_LONG).show();
         h.postDelayed(() -> { if (MainActivity.ochiq == null) band(false); }, 2500);
     }
 
-    @Override public void onPartialResult(String s) { tekshir(s, "partial"); }
-    @Override public void onResult(String s) { tekshir(s, "text"); }
-    @Override public void onFinalResult(String s) { }
-    @Override public void onError(Exception e) { band(false); }
-    @Override public void onTimeout() { }
-
     @Override public void onDestroy() {
         h.removeCallbacksAndMessages(null);
         bor = null;
-        if (eshit != null) { eshit.stop(); eshit.shutdown(); eshit = null; }
+        if (eshit != null) { eshit.toxta(); eshit = null; }
         unregisterReceiver(ekran);
         super.onDestroy();
     }
