@@ -8,9 +8,11 @@ adb logcat -c
 adb shell am start -W -n $P/com.example.aziz.yordamchi.MainActivity
 sleep 45
 adb exec-out screencap -p > e.png
-adb shell input tap 540 800
-sleep 4
+set -- $(adb shell wm size | grep -oE "[0-9]+x[0-9]+" | tail -1 | tr x " "); echo "NATIJA-EKRAN: $1x$2"; adb shell input tap $(($1/2)) $(($2*30/100))
+sleep 3
 adb exec-out screencap -p > e2.png
+sleep 14
+adb shell uiautomator dump /sdcard/u.xml >/dev/null; echo "NATIJA-MATN: $(adb shell cat /sdcard/u.xml | grep -oE 'text="[^"]+"' | head -4 | tr "\n" " ")"
 echo "NATIJA-JARAYON: $(adb shell pidof $P)"
 adb logcat -d | grep -E "FATAL|AndroidRuntime:|Shar :|E Shar" | tail -30
 python3 -m pip install -q pillow
