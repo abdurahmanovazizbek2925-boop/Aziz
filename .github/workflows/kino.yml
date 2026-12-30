@@ -1,0 +1,53 @@
+name: Kinolar
+on:
+  push:
+    branches: [kino]
+  workflow_dispatch:
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  royxat:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.r.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        run: echo "v=$(python3 hikoyalar.py)" >> "$GITHUB_OUTPUT"
+      - run: curl -fsSL -o intro.jpg 'https://r2.syntx.ai/user_6101562723286907027/generated/6104d352300d88b976071463edeeab5e_921bb0ca-2d6f-40ef-b6fb-6132d4cbc6f9.jpg' || echo "intro rasmi yuklanmadi"
+      - run: gh release view videolar || gh release create videolar --title "Tayyor videolar" --notes "Har bir mp4 alohida yuklab olinadi." --target ${{ github.sha }}
+      - run: test ! -f intro.jpg || gh release upload videolar intro.jpg --clobber
+  video:
+    needs: royxat
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        id: ${{ fromJSON(needs.royxat.outputs.v) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.11'}
+      - name: Ovoz
+        run: |
+          pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers==4.46.3 scipy "numpy<2"
+          python ovoz.py ${{ matrix.id }}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - name: Kadrlar
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgl1 libxkbcommon0
+          pip install -q bpy==5.3.1 pillow numpy
+          python r.py ${{ matrix.id }} > log.txt || (tail -50 log.txt; exit 1)
+      - name: Yig'ish
+        run: |
+          gh release download videolar -p intro.jpg || true
+          python f.py ${{ matrix.id }}
+          gh release upload videolar ${{ matrix.id }}.mp4 --clobber
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ matrix.id }}", path: "${{ matrix.id }}.mp4"}
