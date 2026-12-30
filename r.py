@@ -64,9 +64,9 @@ if K_ == 'huss':
         else:
             qoy(uka, 0, 300, 0); aylana(0, 11, 0, t, 2.5, i == 5)
             y = -2 + 6*sil(u) if i == 5 else 4
-            qoy(aka, 0, y, math.pi, t, yur=1 if i == 5 else 0, qollar=(0, 1.2))
+            qoy(aka, -2.6, y, math.pi - .3, t, yur=1 if i == 5 else 0, qollar=(0, 1.2))
             for o in kozlar: korsat(o, u > .35 or i > 5)
-            kamera((3, -13, 6), (0, -5, 4.5), (0, 14, 3), (0, 14, 3.2), u if i == 5 else 1, 45)
+            kamera((3, -13, 6), (1.2, -4, 4.8), (0, 14, 3.4), (.3, 14, 3.4), u if i == 5 else 1, 45 if i == 5 else 45 + 25*u)
         a = aka['r'].location; fl.location = (a.x + .6, a.y + 1, 3)
 
 # ---------- chumolilar ----------
@@ -183,8 +183,8 @@ if K_ == 'maktab':
         if i == 0:
             kamera((0, -17, 7), (-3, -4, 6), (-2, 6, 4.5), (-3, 8, 5.5), u, 40)
         elif i == 1:
-            muqova.rotation_euler = (0, -2.6*abs(math.sin(u*9)), 0); qoy(ustoz, -2.3, 3.2, .5, t, qollar=(1.1, 1.1), bosh=.3)
-            kamera((3, -4, 7), (1.5, -2, 6), (-.5, 3, 3), (-.3, 3, 2.9), u, 55, .02)
+            muqova.rotation_euler = (0, -2.6*abs(math.sin(u*9)), 0); qoy(ustoz, -2.9, 3.6, .7, t, qollar=(1.1, 1.1), bosh=.3); korsat(az['r'], False)
+            kamera((1.5, -4, 8.5), (.8, -2, 7.5), (-.6, 3, 2.8), (-.4, 3, 2.7), u, 50, .02)
         elif i == 2:
             qoy(az, 1.5, .8, math.pi - .9*sil(u*2), t)
             kamera((-4, -10, 6), (1, -5, 5), (7, 8, 4), (8, 9, 4), u, 45)
