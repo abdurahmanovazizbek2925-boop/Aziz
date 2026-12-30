@@ -34,6 +34,7 @@ jobs:
         with: {python-version: '3.11'}
       - name: Ovoz
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgl1 libxkbcommon0
           pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -q transformers==4.46.3 scipy "numpy<2"
           python ovoz.py ${{ matrix.id }}
@@ -41,7 +42,6 @@ jobs:
         with: {python-version: '3.13'}
       - name: Kadrlar
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgl1 libxkbcommon0
           pip install -q bpy==5.3.1 pillow numpy
           python r.py ${{ matrix.id }} > log.txt || (tail -50 log.txt; exit 1)
       - name: Yig'ish
