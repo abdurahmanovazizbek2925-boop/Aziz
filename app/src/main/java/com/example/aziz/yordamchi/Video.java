@@ -112,7 +112,11 @@ public class Video extends Oyna {
         ulash = tugma(ich, "📤 Instagramga ulashish", () -> Tahlil.ulash(this, tayyor));
         ulash.setEnabled(false);
         ulash.setAlpha(0.4f);
-<<<<<<< ours
+        korish = new android.widget.VideoView(this);
+        korish.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, (int) (480 * getResources().getDisplayMetrics().density));
+        lp.topMargin = 24;
+        ich.addView(korish, lp);
         int sinov = getIntent().getIntExtra("sinov", 0);
         if (sinov > 0) holat.postDelayed(() -> new Thread(() -> {
             soniya = sinov == 1 ? 15 : 0;
@@ -128,27 +132,11 @@ public class Video extends Oyna {
                 }
                 band = true;
                 File ov = wav("ovoz.wav", 24000, 1, 7);
+                runOnUiThread(this::korsat);
                 List<Uri> mm = tayyorla(m, sinov == 1 ? 0 : 2);
                 runOnUiThread(() -> { try { yasash(m, ov, mm); } catch (Exception e) { android.util.Log.e("Video", "sinov", e); } });
             } catch (Exception e) { android.util.Log.e("Video", "sinov", e); }
         }).start(), 1500);
-    }
-
-    private File wav(String nom, int hz, int kanal, int sek) throws Exception {
-        int n = hz * sek * kanal * 2;
-        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(44 + n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-        b.put("RIFF".getBytes()).putInt(36 + n).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) kanal)
-                .putInt(hz).putInt(hz * kanal * 2).putShort((short) (kanal * 2)).putShort((short) 16).put("data".getBytes()).putInt(n);
-        for (int i = 0; i < hz * sek; i++) for (int k = 0; k < kanal; k++) b.putShort((short) (3000 * Math.sin(i * 440 * 6.283 / hz)));
-        File f = new File(getCacheDir(), nom);
-        try (FileOutputStream o = new FileOutputStream(f)) { o.write(b.array()); }
-        return f;
-=======
-        korish = new android.widget.VideoView(this);
-        korish.setVisibility(android.view.View.GONE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, (int) (480 * getResources().getDisplayMetrics().density));
-        lp.topMargin = 24;
-        ich.addView(korish, lp);
     }
 
     /** tayyor videoni tugmalar ostida ko'rsatadi */
@@ -212,7 +200,6 @@ public class Video extends Oyna {
         } catch (Exception | OutOfMemoryError e) {
             return null;
         }
->>>>>>> theirs
     }
 
     private interface Tanlandi { void tanla(int i); }

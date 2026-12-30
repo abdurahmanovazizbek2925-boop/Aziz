@@ -12,7 +12,9 @@ surat() { n=$((n+1)); adb exec-out screencap -p > s$n.png; }
 adb shell am start -W -n $P/$C.MainActivity; sleep 40; surat
 adb shell am start -W -n $P/$C.Sozlama; sleep 5; surat
 adb shell am start -W -n $P/$C.Chat; sleep 5; surat
-adb shell am start -W -n $P/$C.Video --ei sinov 1; sleep 90; surat
+adb shell am start -W -n $P/$C.Video --ei sinov 1
+for i in $(seq 1 66); do sleep 10; adb logcat -d | grep -qE "Video *: (tayyor|eksport 540)" && break; done
+sleep 6; surat
 adb exec-out run-as $P cat cache/tayyor.mp4 > b.mp4
 adb logcat -d | grep -E 'Video *: rasm' | sed 's/^/NATIJA-RASM: /'
 adb shell am force-stop $P
