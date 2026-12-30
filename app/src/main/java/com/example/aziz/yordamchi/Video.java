@@ -91,7 +91,7 @@ public class Video extends Oyna {
         if (sinov > 0) holat.postDelayed(() -> new Thread(() -> {
             soniya = sinov == 1 ? 15 : 0;
             try {
-                String m = sinov == 1 ? "Mountain. Cat. Ocean." : "Salom, bu sinov videosi. Ikkinchi kadr ham bor! Uchinchi gap ancha uzunroq bo'lib, qatorga sig'maydi.";
+                String m = sinov == 1 ? "Dushanbadan boshlayman... Mukammal sharoitni kutma. Xo'sh, sen nimani kechiktirib yuribsan?" : "Salom, bu sinov videosi. Ikkinchi kadr ham bor! Uchinchi gap ancha uzunroq bo'lib, qatorga sig'maydi.";
                 musiqa = Uri.fromFile(wav("musiqa.wav", 44100, 2, 2));
                 if (sinov == 2) {
                     kliplar.add(Uri.fromFile(new File(getCacheDir(), "tayyor.mp4")).buildUpon().build());
@@ -179,6 +179,7 @@ public class Video extends Oyna {
         if (band) return;
         band = true;
         holat.setText("Tayyorlanyapti…");
+        eslatma = "";
         boolean kerak = ovozTuri < 3 && !matn.isEmpty();
         final int tur = ovozTuri;
         final boolean top = topsin.isChecked();
@@ -223,7 +224,12 @@ public class Video extends Oyna {
         if (manba.isEmpty()) {
             List<String> soz = top ? kalitSozlar(gap) : null;
             for (int i = 0; i < gap.size(); i++) {
-                Uri r = soz == null ? null : internetRasm(soz.get(i), i);
+                Uri r = null;
+                if (soz != null) {
+                    r = internetRasm(soz.get(i), i);
+                    if (r == null) r = internetRasm(MAVZU[i % MAVZU.length], i);
+                    if (r == null) eslatma = "\nBa'zi rasmlar topilmadi: internetni tekshiring." + eslatma;
+                }
                 manba.add(r != null ? r : kadr(i));
             }
         }
@@ -232,16 +238,44 @@ public class Video extends Oyna {
         return manba;
     }
 
-    /** har bir gap uchun inglizcha qidiruv so'zi (Gemini); bo'lmasa gapning o'zi */
+    /** rasm qidirishdagi muammo: tayyor yozuvda ko'rsatiladi */
+    private volatile String eslatma = "";
+
+    private static final String[] MAVZU = {"sunrise", "mountain", "road", "ocean", "forest", "sky", "city", "flowers"};
+    private static final String[][] LUGAT = {
+            {"dushanba|hafta|kalendar| oy|yil", "calendar"}, {"orzu|yulduz|tun", "starry sky"},
+            {"natija|g'alaba|galaba|cho'qqi|maqsad", "mountain summit"}, {"qadam|yo'l|yol", "path"},
+            {"bugun|tong|hozir", "sunrise"}, {"boshla|yugur|sport", "running"}, {"va'da|do'st|dost", "handshake"},
+            {"izoh|yoz", "notebook"}, {"kitob|o'qi|bilim", "books"}, {"pul|boylik", "money"},
+            {"vaqt|soat|kutma|kechik", "clock"}, {"ish|sharoit|mehnat", "workspace"}, {"oila|ona|ota", "family"},
+            {"tog'|tog ", "mountain"}, {"dengiz|suv", "ocean"}, {"mushuk", "cat"}, {"it ", "dog"}, {"gul", "flowers"}};
+
+    /** internetsiz taxmin: o'zbekcha so'zdan inglizcha mavzu */
+    private static String mavzu(String gap, int n) {
+        String g = " " + gap.toLowerCase().replaceAll("[\u2018\u2019\u02bb\u02bc`]", "'") + " ";
+        for (String[] l : LUGAT)
+            if (java.util.regex.Pattern.compile(l[0]).matcher(g).find()) return l[1];
+        return MAVZU[n % MAVZU.length];
+    }
+
+    /** har bir gap uchun inglizcha qidiruv so'zi: Gemini, bo'lmasa lug'at */
     private List<String> kalitSozlar(List<String> gap) {
-        List<String> natija = new ArrayList<>(gap);
+        List<String> natija = new ArrayList<>();
+        for (int i = 0; i < gap.size(); i++) natija.add(mavzu(gap.get(i), i));
         String kalit = Ovoz.sozlama(this).getString("kalit", "");
         if (kalit.isEmpty()) return natija;
-        String javob = Suhbat.erkin(kalit, "Faqat so'ralgan qatorlarni yoz.",
-                new org.json.JSONArray(), "For each numbered sentence write one line with 1-3 English words to search "
-                        + "a matching photo. No numbers, no extra text.\n" + String.join("\n", gap), null);
-        String[] q = javob.split("\\n+");
-        if (q.length == gap.size()) for (int i = 0; i < q.length; i++) natija.set(i, q[i].trim());
+        StringBuilder q = new StringBuilder("For each numbered sentence give a short English photo search query "
+                + "(1-2 words, a concrete visible thing). Answer only as numbered lines.");
+        for (int i = 0; i < gap.size(); i++) q.append('\n').append(i + 1).append(". ").append(gap.get(i));
+        String javob = Suhbat.erkin(kalit, "Faqat so'ralgan qatorlarni yoz.", new org.json.JSONArray(), q.toString(), null);
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^\\W*(\\d+)[.):]\\s*(.+)$").matcher(javob);
+        int topildi = 0;
+        while (m.find()) {
+            int i = Integer.parseInt(m.group(1)) - 1;
+            String soz = m.group(2).replaceAll("[*\"]", "").trim();
+            if (i >= 0 && i < natija.size() && !soz.isEmpty()) { natija.set(i, soz); topildi++; }
+        }
+        if (topildi == 0) eslatma = "\nGemini: " + (javob.length() > 80 ? javob.substring(0, 80) : javob);
         return natija;
     }
 
@@ -271,7 +305,8 @@ public class Video extends Oyna {
             org.json.JSONArray a = new org.json.JSONObject(new String(oqi(
                     "https://api.openverse.org/v1/images/?license=cc0,pdm&mature=false&page_size=5&q="
                             + Uri.encode(soz)), "UTF-8")).getJSONArray("results");
-            for (int i = 0; i < a.length(); i++) {
+            for (int k = 0; k < a.length(); k++) {
+                int i = (k + n) % a.length();
                 for (String maydon : new String[]{"url", "thumbnail"}) {
                     try {
                         byte[] b = oqi(a.getJSONObject(i).getString(maydon));
@@ -495,7 +530,7 @@ public class Video extends Oyna {
             tayyor = u;
             ulash.setEnabled(true);
             ulash.setAlpha(1f);
-            holat.setText("Tayyor ✅ Galereyada: Movies / AI Aziz");
+            holat.setText("Tayyor ✅ Galereyada: Movies / AI Aziz" + eslatma);
             android.util.Log.i("Video", "tayyor " + fayl.length());
         } catch (Exception e) { holat.setText("Saqlab bo'lmadi."); }
     }
