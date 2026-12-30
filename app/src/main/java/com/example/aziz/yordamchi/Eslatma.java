@@ -18,6 +18,6 @@ public class Eslatma extends BroadcastReceiver {
         catch (Exception ignored) { }
         PendingResult r = goAsync();
         Ovoz o = new Ovoz(c);
-        o.gapir(ish, true, () -> { o.yop(); r.finish(); });
+        o.gapir(ish, false, () -> { o.yop(); r.finish(); });
     }
 }

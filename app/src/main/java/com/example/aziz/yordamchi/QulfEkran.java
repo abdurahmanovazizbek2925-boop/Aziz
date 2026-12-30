@@ -103,6 +103,20 @@ public class QulfEkran extends Activity {
             });
             qator.addView(b, new LinearLayout.LayoutParams((int) (90 * d), (int) (76 * d)));
         }
+        TextView belgi = new TextView(c);
+        belgi.setTextColor(Color.WHITE);
+        belgi.setTextSize(17);
+        belgi.setGravity(Gravity.CENTER);
+        belgi.setMaxLines(3);
+        belgi.setPadding((int) (20 * d), (int) (12 * d), (int) (20 * d), (int) (12 * d));
+        android.graphics.drawable.GradientDrawable fon = new android.graphics.drawable.GradientDrawable();
+        fon.setColor(Color.rgb(59, 74, 170));
+        fon.setCornerRadius(40 * d);
+        belgi.setBackground(fon);
+        belgi.setVisibility(View.INVISIBLE);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-2, -2);
+        bp.topMargin = (int) (16 * d);
+        l.addView(belgi, bp);
         android.util.DisplayMetrics m = new android.util.DisplayMetrics();
         WindowManager w = c.getSystemService(WindowManager.class);
         w.getDefaultDisplay().getRealMetrics(m);
@@ -121,7 +135,10 @@ public class QulfEkran extends Activity {
                 if (qatlam != l) return;
                 boolean qongiroq = c.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL;
                 l.setVisibility(qongiroq ? View.GONE : View.VISIBLE);
-                h.postDelayed(this, 500);
+                String s = MainActivity.holatMatni();
+                belgi.setVisibility(s == null ? View.INVISIBLE : View.VISIBLE);
+                if (s != null) belgi.setText("🎙 " + (s.isEmpty() ? "Eshityapman…" : s));
+                h.postDelayed(this, 300);
             }
         });
     }

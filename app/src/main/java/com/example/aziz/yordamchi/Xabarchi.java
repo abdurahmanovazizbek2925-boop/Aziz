@@ -21,7 +21,7 @@ public class Xabarchi extends NotificationListenerService {
         }
         band = true;
         if (ovoz == null) ovoz = new Ovoz(this);
-        ovoz.gapir(navbat.poll(), true, () -> { band = false; aytish(); });
+        ovoz.gapir(navbat.poll(), false, () -> { band = false; aytish(); });
     }
 
     @Override public void onDestroy() { if (ovoz != null) ovoz.yop(); super.onDestroy(); }

@@ -14,6 +14,12 @@ final class Mms {
 
     static volatile String xato;
 
+    private static OrtSession.SessionOptions tezkor() throws OrtException {
+        OrtSession.SessionOptions o = new OrtSession.SessionOptions();
+        o.setIntraOpNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors())));
+        return o;
+    }
+
     static void tayyorla(Context c) { yarat(c, "a", "tayyorlov.wav"); }
 
     static synchronized File yarat(Context c, String matn, String nom) {
@@ -30,7 +36,7 @@ final class Mms {
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 try (InputStream i = c.getAssets().open("mms/vocab.json")) { kochir(i, b); }
                 lugat = new JSONObject(b.toString("UTF-8"));
-                sessiya = env.createSession(m.getPath(), new OrtSession.SessionOptions());
+                sessiya = env.createSession(m.getPath(), tezkor());
             }
             ByteArrayOutputStream pcm = new ByteArrayOutputStream();
             // uzun matn gaplarga bo'linadi

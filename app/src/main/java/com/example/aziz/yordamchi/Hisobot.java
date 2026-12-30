@@ -51,13 +51,17 @@ final class Hisobot {
                 if (k.contains("comment") || k.contains("izoh") || k.contains("коммент")) izoh++;
                 if (k.contains("follow") || k.contains("obuna") || k.contains("подпис")) obuna++;
             }
-            if (++n <= 15) s.append(x.getString("tur")).append(". ").append(x.getString("kim")).append(": ").append(m).append(".\n");
+            n++;
+            s.append(x.getString("tur")).append(". ").append(x.getString("kim")).append(": ").append(m.length() > 120 ? m.substring(0, 120) : m).append(".\u0001");
         }
         if (n == 0) return "Yangi xabar yo'q.";
         Ovoz.sozlama(c).edit().putString("xabarlar", qoldi.toString()).apply();
         String bosh = "Jami " + n + " ta bildirishnoma. ";
         if (layk + izoh + obuna > 0) bosh += "Instagramda layk " + layk + ", izoh " + izoh + ", obuna " + obuna + ".";
-        return bosh + "\n" + s;
+        String[] q = s.toString().split("\u0001");
+        StringBuilder oxirgi = new StringBuilder();
+        for (int i = q.length - 1; i >= 0 && i >= q.length - 5; i--) oxirgi.append(q[i]).append('\n');
+        return bosh + "\n" + oxirgi;
     }
 
     private static String ol(String url) throws Exception {

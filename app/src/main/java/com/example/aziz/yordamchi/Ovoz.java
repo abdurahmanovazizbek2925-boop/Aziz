@@ -66,7 +66,8 @@ final class Ovoz {
         gapiryapti = true;
         final int n = navbat;
         SharedPreferences s = sozlama(c);
-        if (!s.getBoolean("tabiiy", true)) { telefon(matn); return; }
+        // yangi ovoz faqat chatda (va videoda): qolgani telefon ovozida darhol o'qiladi
+        if (!s.getBoolean("tabiiy", true) || !tabiiy && tayyor) { telefon(matn); return; }
         java.util.concurrent.BlockingQueue<Object> q = new java.util.concurrent.LinkedBlockingQueue<>();
         new Thread(() -> {
             int i = 0;

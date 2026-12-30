@@ -51,6 +51,12 @@ import java.util.regex.Pattern;
 
 public class MainActivity extends Activity implements RecognitionListener {
     static MainActivity ochiq;
+
+    /** qulf oynasi ustida ko'rsatish uchun: yordamchi faol bo'lsa uning yozuvi, aks holda null */
+    static String holatMatni() {
+        if (ochiq == null || !korinadi() || ochiq.javob == null) return null;
+        return ochiq.javob.getText().toString();
+    }
     static MainActivity korinayotgan;
     private final Handler kuzat = new Handler(Looper.getMainLooper());
     private boolean googleEshityapti, oylayapti;
@@ -843,8 +849,8 @@ public class MainActivity extends Activity implements RecognitionListener {
                 final String natija = n;
                 h.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    gapir(natija, true, () -> tugadi(4000));
-                    if (!doimOvoz()) ovozchi.gapir(natija, true, null);   // so'ralgan ma'lumot doim ovozda
+                    gapir(natija, () -> tugadi(4000));
+                    if (!doimOvoz()) ovozchi.gapir(natija, false, null);   // so'ralgan ma'lumot doim ovozda
                 });
             }).start();
             return;
