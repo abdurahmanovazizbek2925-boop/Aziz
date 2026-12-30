@@ -47,20 +47,9 @@ jobs:
       - name: O'zbekcha ovoz modeli
         if: steps.mms.outputs.cache-hit != 'true'
         run: |
-          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
-          pip install -q "optimum-onnx[onnxruntime]"
-          optimum-cli export onnx --model facebook/mms-tts-uzb-script_cyrillic --task text-to-audio /tmp/mms
-          ls -l /tmp/mms
-          mkdir -p app/src/main/assets/mms
-          cp /tmp/mms/model.onnx /tmp/mms/vocab.json app/src/main/assets/mms/
-          test $(ls /tmp/mms/*.onnx* | wc -l) = 1
-          python - <<'PY'
-          import onnxruntime as o, numpy as np
-          s = o.InferenceSession("/tmp/mms/model.onnx")
-          for n in (15, 121):
-              x = np.tile(np.array([0, 5], np.int64), n)[None, :]
-              print(n, [s.run(None, {"input_ids": x, "attention_mask": np.ones_like(x)})[0].shape])
-          PY
+          pip install -q torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q transformers==4.46.3 onnx==1.17.0 onnxruntime==1.20.1 "numpy<2"
+          python ovoz_model.py
       - run: gradle assembleDebug
       - name: APK tekshiruvi
         run: |
