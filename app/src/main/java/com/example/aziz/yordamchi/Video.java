@@ -23,6 +23,7 @@ import android.text.style.ForegroundColorSpan;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -58,7 +59,8 @@ public class Video extends Oyna {
     private final List<Uri> kliplar = new ArrayList<>();
     private Uri musiqa, tayyor;
     private EditText yozuv;
-    private CheckBox ovozga;
+    private CheckBox topsin;
+    private int soniya, ovozTuri;   // 0 soniya: avtomatik; ovozTuri 3: ovozsiz
     private TextView holat;
     private Button ulash;
     private Transformer ishchi;
@@ -74,15 +76,55 @@ public class Video extends Oyna {
         tugma(ich, "🎵 Musiqa tanlash (ixtiyoriy)", () -> tanla("audio/*", 2, false));
         yozuv = maydon(ich, "Matn: har bir gap bitta kadrga yoziladi");
         yozuv.setMinLines(3);
-        ovozga = new CheckBox(this);
-        ovozga.setText("Matnni ovozga aylantirish");
-        ovozga.setTextColor(Color.WHITE);
-        ovozga.setChecked(true);
-        ich.addView(ovozga);
+        topsin = new CheckBox(this);
+        topsin.setText("Matnga mos rasmni o'zing top (internet)");
+        topsin.setTextColor(Color.WHITE);
+        topsin.setChecked(true);
+        ich.addView(topsin);
+        tanlov("⏱ Video uzunligi", new String[]{"Avto", "15 s", "30 s", "60 s"}, i -> soniya = new int[]{0, 15, 30, 60}[i]);
+        tanlov("🗣 Ovoz", new String[]{"Ayol", "Erkak", "Telefon", "Ovozsiz"}, i -> ovozTuri = i);
         tugma(ich, "✨ Yasash", this::boshla);
         ulash = tugma(ich, "📤 Instagramga ulashish", () -> Tahlil.ulash(this, tayyor));
         ulash.setEnabled(false);
         ulash.setAlpha(0.4f);
+    }
+
+    private interface Tanlandi { void tanla(int i); }
+
+    /** bir qatorda turadigan tanlov tugmalari */
+    private void tanlov(String nom, String[] nomlar, Tanlandi t) {
+        TextView s = new TextView(this);
+        s.setText(nom);
+        s.setTextColor(0xFFB8C0E8);
+        ich.addView(s);
+        LinearLayout q = new LinearLayout(this);
+        List<Button> l = new ArrayList<>();
+        for (int i = 0; i < nomlar.length; i++) {
+            final int n = i;
+            Button b = new Button(this);
+            b.setText(nomlar[i]);
+            b.setAllCaps(false);
+            b.setTextSize(13);
+            b.setTextColor(Color.WHITE);
+            b.setPadding(0, 0, 0, 0);
+            b.setMinWidth(0);
+            b.setMinimumWidth(0);
+            b.setOnClickListener(v -> { belgila(l, n); t.tanla(n); });
+            l.add(b);
+            q.addView(b, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        belgila(l, 0);
+        ich.addView(q);
+    }
+
+    private static void belgila(List<Button> l, int n) {
+        for (int i = 0; i < l.size(); i++) {
+            android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+            g.setCornerRadius(40);
+            g.setColor(i == n ? 0xFF6A4BD8 : 0x22FFFFFF);
+            g.setStroke(i == n ? 3 : 1, i == n ? 0xFFFFFFFF : 0x44FFFFFF);
+            l.get(i).setBackground(g);
+        }
     }
 
     private void tanla(String tur, int kod, boolean kop) {
@@ -107,11 +149,13 @@ public class Video extends Oyna {
         if (band) return;
         band = true;
         holat.setText("Tayyorlanyapti…");
-        boolean kerak = ovozga.isChecked() && !matn.isEmpty();
+        boolean kerak = ovozTuri < 3 && !matn.isEmpty();
+        final int tur = ovozTuri;
+        final boolean top = topsin.isChecked();
         new Thread(() -> {
-            File o = kerak ? ovoz.faylga(matn) : null;
+            File o = kerak ? ovoz.faylga(matn, tur) : null;
             List<Uri> manba;
-            try { manba = tayyorla(matn); }
+            try { manba = tayyorla(matn, top); }
             catch (Exception | OutOfMemoryError e) {
                 runOnUiThread(() -> { band = false; holat.setText("Rasmni o'qib bo'lmadi."); });
                 return;
@@ -143,13 +187,79 @@ public class Video extends Oyna {
     }
 
     /** rasmlarga yozuv oldindan chiziladi: har bir kadrda faqat o'z gapi turadi */
-    private List<Uri> tayyorla(String matn) throws Exception {
+    private List<Uri> tayyorla(String matn, boolean top) throws Exception {
         List<String> gap = gaplar(matn);
         List<Uri> manba = new ArrayList<>(kliplar);
-        if (manba.isEmpty()) for (int i = 0; i < gap.size(); i++) manba.add(kadr(i));
+        if (manba.isEmpty()) {
+            List<String> soz = top ? kalitSozlar(gap) : null;
+            for (int i = 0; i < gap.size(); i++) {
+                Uri r = soz == null ? null : internetRasm(soz.get(i), i);
+                manba.add(r != null ? r : kadr(i));
+            }
+        }
         for (int i = 0; i < manba.size(); i++)
             if (rasmmi(manba.get(i))) manba.set(i, tayyorRasm(manba.get(i), i, yozuvi(gap, i, manba.size())));
         return manba;
+    }
+
+    /** har bir gap uchun inglizcha qidiruv so'zi (Gemini); bo'lmasa gapning o'zi */
+    private List<String> kalitSozlar(List<String> gap) {
+        List<String> natija = new ArrayList<>(gap);
+        String kalit = Ovoz.sozlama(this).getString("kalit", "");
+        if (kalit.isEmpty()) return natija;
+        String javob = Suhbat.erkin(kalit, "Faqat so'ralgan qatorlarni yoz.",
+                new org.json.JSONArray(), "For each numbered sentence write one line with 1-3 English words to search "
+                        + "a matching photo. No numbers, no extra text.\n" + String.join("\n", gap), null);
+        String[] q = javob.split("\\n+");
+        if (q.length == gap.size()) for (int i = 0; i < q.length; i++) natija.set(i, q[i].trim());
+        return natija;
+    }
+
+    private static java.net.HttpURLConnection ulan(String manzil) throws Exception {
+        java.net.HttpURLConnection u = (java.net.HttpURLConnection) new java.net.URL(manzil).openConnection();
+        u.setConnectTimeout(6000);
+        u.setReadTimeout(15000);
+        u.setRequestProperty("User-Agent", "AIAziz/1.0 (Android)");
+        return u;
+    }
+
+    private static byte[] oqi(String manzil) throws Exception {
+        try (java.io.InputStream in = ulan(manzil).getInputStream()) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[1 << 16];
+            for (int n; (n = in.read(b)) > 0; ) {
+                o.write(b, 0, n);
+                if (o.size() > 12_000_000) throw new java.io.IOException("katta");
+            }
+            return o.toByteArray();
+        }
+    }
+
+    /** ochiq litsenziyali (CC0) rasm: Openverse; topilmasa null */
+    private Uri internetRasm(String soz, int n) {
+        try {
+            org.json.JSONArray a = new org.json.JSONObject(new String(oqi(
+                    "https://api.openverse.org/v1/images/?license=cc0,pdm&mature=false&page_size=5&q="
+                            + Uri.encode(soz)), "UTF-8")).getJSONArray("results");
+            for (int i = 0; i < a.length(); i++) {
+                for (String maydon : new String[]{"url", "thumbnail"}) {
+                    try {
+                        byte[] b = oqi(a.getJSONObject(i).getString(maydon));
+                        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                        o.inJustDecodeBounds = true;
+                        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                        if (o.outWidth < 300) continue;
+                        File f = new File(getCacheDir(), "net" + n + ".jpg");
+                        try (FileOutputStream w = new FileOutputStream(f)) { w.write(b); }
+                        android.util.Log.i("Video", "rasm topildi " + soz);
+                        return Uri.fromFile(f);
+                    } catch (Exception ignored) { }
+                }
+            }
+        } catch (Exception e) {
+            android.util.Log.e("Video", "rasm qidirish " + soz + " " + e);
+        }
+        return null;
     }
 
     /** gaplar kadrlarga teng bo'linadi */
@@ -284,7 +394,8 @@ public class Video extends Oyna {
     private void yasash(String matn, File ovozFayl, List<Uri> manba, int en) throws Exception {
         List<String> gap = gaplar(matn);
         long ovozMs = ovozFayl == null ? 0 : davomiylik(ovozFayl);
-        long rasmMs = ovozMs > 0 ? Math.max(1500, (ovozMs + 600) / manba.size()) : 3500;
+        long jami = Math.max(soniya * 1000L, ovozMs > 0 ? ovozMs + 600 : 0);
+        long rasmMs = jami > 0 ? Math.max(1500, jami / manba.size()) : 3500;
         List<EditedMediaItem> qator = new ArrayList<>();
         for (int i = 0; i < manba.size(); i++) {
             Uri u = manba.get(i);
@@ -334,7 +445,7 @@ public class Video extends Oyna {
                 holat.setText("Video yasalmadi: " + e.getErrorCodeName());
             }
         }).build();
-        holat.setText("Yasalyapti… oynani yopmang." + (ovozga.isChecked() && !matn.isEmpty() && ovozFayl == null
+        holat.setText("Yasalyapti… oynani yopmang." + (ovozTuri < 3 && !matn.isEmpty() && ovozFayl == null
                 ? " (Ovoz chiqmadi: kalit yoki internetni tekshiring.)" : ""));
         ishchi.start(c, fayl.getAbsolutePath());
     }

@@ -66,7 +66,7 @@ public class Qulf extends Activity {
         });
 
         yozuv(l, "🗝 Kalit so'z", 22, Color.WHITE);
-        yozuv(l, "«Telefonni och» desangiz, tasdiq so'raydi, keyin shu so'zni aytasiz. "
+        yozuv(l, "«Telefonni och» desangiz, «Parol?» deb so'raydi, shu so'zni aytasiz. "
                 + "Ikki-uch so'zli ibora yozgan yaxshi. Boshqalar eshitmasin.", 14, 0xFFB8C0E8);
         EditText kirit = new EditText(this);
         kirit.setText(kalit(this));
@@ -85,7 +85,7 @@ public class Qulf extends Activity {
             Quloq.yangilash();
             Toast.makeText(this, k.isEmpty() ? "Ovoz bilan ochish o'chirildi" : "Saqlandi ✅", Toast.LENGTH_SHORT).show();
         });
-        yozuv(l, "Kalit so'z saqlansa, ekran o'chiq paytda ham ismingizni eshitadi (batareya ko'proq sarflanadi).", 13, 0xFF8A90B5);
+        yozuv(l, "Ekran o'chiq paytda ham ismingizni eshitadi (batareya ko'proq sarflanadi).", 13, 0xFF8A90B5);
 
         yozuv(l, "🎙 Ismni o'rgatish", 22, Color.WHITE);
         yozuv(l, "Tugmani bosing va «" + Quloq.ism(this) + "» deb 3 marta, odatdagi ovozda ayting.", 14, 0xFFB8C0E8);

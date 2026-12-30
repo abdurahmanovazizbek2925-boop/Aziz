@@ -31,6 +31,7 @@ final class Ovoz {
     private MediaPlayer pleyer;
     private Runnable keyin;
     private int navbat;
+    boolean gapiryapti;
 
     static SharedPreferences sozlama(Context c) { return c.getSharedPreferences("sozlama", Context.MODE_PRIVATE); }
 
@@ -51,6 +52,7 @@ final class Ovoz {
     private void tugadi(String id) { if (id.equals("o" + navbat)) bitdi(); }
 
     private void bitdi() {
+        gapiryapti = false;
         Runnable r = keyin;
         keyin = null;
         if (r != null) r.run();
@@ -60,12 +62,13 @@ final class Ovoz {
     void gapir(String matn, boolean tabiiy, Runnable oxiri) {
         toxta();
         keyin = oxiri;
+        gapiryapti = true;
         final int n = navbat;
         SharedPreferences s = sozlama(c);
         boolean gemini = s.getBoolean("tabiiy", true) && !s.getString("kalit", "").isEmpty() && (tabiiy || !tayyor);
         if (!gemini) { telefon(matn); return; }
         new Thread(() -> {
-            File f = geminiOvoz(c, matn, "javob.wav");
+            File f = geminiOvoz(c, matn, "javob.wav", sozlama(c).getBoolean("erkak_ovoz", false));
             h.post(() -> {
                 if (n != navbat) return;
                 if (f == null) { telefon(matn); return; }
@@ -93,6 +96,7 @@ final class Ovoz {
 
     void toxta() {
         navbat++;
+        gapiryapti = false;
         keyin = null;
         if (tts != null) tts.stop();
         if (pleyer != null) { pleyer.release(); pleyer = null; }
@@ -104,13 +108,14 @@ final class Ovoz {
     }
 
     /** video uchun: matnni ovoz fayliga aylantiradi (fon oqimida chaqiriladi), bo'lmasa null */
-    File faylga(String matn) {
+    File faylga(String matn, int tur) {   // 0: ayol, 1: erkak, 2: telefon ovozi
         SharedPreferences s = sozlama(c);
-        if (s.getBoolean("tabiiy", true) && !s.getString("kalit", "").isEmpty()) {
-            File f = geminiOvoz(c, matn, "video_ovoz.wav");
+        if (tur < 2 && !s.getString("kalit", "").isEmpty()) {
+            File f = geminiOvoz(c, matn, "video_ovoz.wav", tur == 1);
             if (f != null) return f;
         }
         if (!tayyor) return null;
+        tts.setPitch(tur == 1 ? 0.75f : 1.1f);
         File f = new File(c.getCacheDir(), "video_ovoz_tel.wav");
         f.delete();
         CountDownLatch kut = new CountDownLatch(1);
@@ -125,7 +130,7 @@ final class Ovoz {
         return ok[0] && f.length() > 1000 ? f : null;
     }
 
-    private static File geminiOvoz(Context c, String matn, String nom) {
+    private static File geminiOvoz(Context c, String matn, String nom, boolean erkak) {
         SharedPreferences s = sozlama(c);
         try {
             JSONObject tana = new JSONObject()
@@ -133,7 +138,7 @@ final class Ovoz {
                     .put("input", matn)
                     .put("response_format", new JSONObject().put("type", "audio"))
                     .put("generation_config", new JSONObject().put("speech_config", new JSONArray()
-                            .put(new JSONObject().put("voice", s.getBoolean("erkak_ovoz", false) ? "Puck" : "Kore"))));
+                            .put(new JSONObject().put("voice", erkak ? "Puck" : "Kore"))));
             HttpURLConnection u = (HttpURLConnection) new URL("https://generativelanguage.googleapis.com/v1beta/interactions").openConnection();
             u.setRequestMethod("POST");
             u.setConnectTimeout(4000);

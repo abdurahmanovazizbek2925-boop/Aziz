@@ -47,6 +47,8 @@ public class Quloq extends Service {
         } catch (Exception ignored) { }
     }
 
+    static boolean bandmi() { return band; }
+
     static void yangilash() {
         Quloq q = bor;
         if (q != null) q.h.post(q::yangila);
@@ -98,7 +100,7 @@ public class Quloq extends Service {
     private void yangila() {
         if (bor != this) return;
         PowerManager p = getSystemService(PowerManager.class);
-        boolean ekransiz = Qulf.yoqilgan(this);   // ovoz bilan ochish uchun ekran o'chiqda ham eshitadi
+        boolean ekransiz = true;   // ekran o'chiq bo'lsa ham chaqiruvni eshitadi
         if (ekransiz && uygoq == null) {
             uygoq = p.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "aziz:quloq");
             uygoq.acquire();
@@ -106,7 +108,7 @@ public class Quloq extends Service {
             uygoq.release();
             uygoq = null;
         }
-        boolean kerak = Eshituvchi.tayyormi() && !band && !mashq && (ekransiz || p.isInteractive());
+        boolean kerak = Eshituvchi.tayyormi() && !band && !mashq;
         if (kerak && eshit == null) {
             eshit = new Eshituvchi(true, new Eshituvchi.Tinglovchi() {
                 @Override public void qisman(String s) { tekshir(s); }
@@ -148,6 +150,10 @@ public class Quloq extends Service {
         yangila();
         Vibrator v = (Vibrator) getSystemService(VIBRATOR_SERVICE);
         if (v != null) v.vibrate(60);
+        try {   // ekranni yoqadi
+            getSystemService(PowerManager.class).newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK
+                    | PowerManager.ACQUIRE_CAUSES_WAKEUP, "aziz:ekran").acquire(8000);
+        } catch (Exception ignored) { }
         try {
             android.media.AudioManager a = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
             int kerak = a.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) * 8 / 10;
@@ -162,7 +168,9 @@ public class Quloq extends Service {
             labbay.start();
         } catch (Exception ignored) { }
         Intent i = new Intent().putExtra("chaqirildi", labbay == null ? 100 : Math.max(100, labbay.getDuration()));
-        if (TugmaXizmati.xizmat != null) TugmaXizmati.xizmat.panel(i);
+        MainActivity oyna = MainActivity.korinayotgan;
+        if (oyna != null && !oyna.isFinishing()) oyna.chaqir(i);   // ilova ochiq turibdi
+        else if (TugmaXizmati.xizmat != null) TugmaXizmati.xizmat.panel(i);
         else android.widget.Toast.makeText(this, "Avval ilovada «Ovoz tugmalarini yoqish»ni bosing", android.widget.Toast.LENGTH_LONG).show();
         h.postDelayed(() -> { if (!MainActivity.korinadi()) band(false); }, 2500);
     }
