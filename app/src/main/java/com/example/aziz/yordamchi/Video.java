@@ -139,6 +139,17 @@ public class Video extends Oyna {
         }).start(), 1500);
     }
 
+    private File wav(String nom, int hz, int kanal, int sek) throws Exception {
+        int n = hz * sek * kanal * 2;
+        java.nio.ByteBuffer b = java.nio.ByteBuffer.allocate(44 + n).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+        b.put("RIFF".getBytes()).putInt(36 + n).put("WAVEfmt ".getBytes()).putInt(16).putShort((short) 1).putShort((short) kanal)
+                .putInt(hz).putInt(hz * kanal * 2).putShort((short) (kanal * 2)).putShort((short) 16).put("data".getBytes()).putInt(n);
+        for (int i = 0; i < hz * sek; i++) for (int k = 0; k < kanal; k++) b.putShort((short) (3000 * Math.sin(i * 440 * 6.283 / hz)));
+        File f = new File(getCacheDir(), nom);
+        try (FileOutputStream o = new FileOutputStream(f)) { o.write(b.array()); }
+        return f;
+    }
+
     /** tayyor videoni tugmalar ostida ko'rsatadi */
     private void korsatVideo() {
         korish.setVisibility(android.view.View.VISIBLE);
