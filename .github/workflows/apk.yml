@@ -40,6 +40,10 @@ jobs:
         with:
           path: app/src/main/assets/mms
           key: mms-v1
+      - uses: actions/setup-python@v5
+        if: steps.mms.outputs.cache-hit != 'true'
+        with:
+          python-version: '3.11'
       - name: O'zbekcha ovoz modeli
         if: steps.mms.outputs.cache-hit != 'true'
         run: |
