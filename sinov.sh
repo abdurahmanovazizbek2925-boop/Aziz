@@ -14,6 +14,7 @@ adb shell am start -W -n $P/$C.Sozlama; sleep 5; surat
 adb shell am start -W -n $P/$C.Chat; sleep 5; surat
 adb shell am start -W -n $P/$C.Video --ei sinov 1; sleep 90; surat
 adb exec-out run-as $P cat cache/tayyor.mp4 > b.mp4
+adb logcat -d | grep -E 'Video *: rasm' | sed 's/^/NATIJA-RASM: /'
 adb shell am force-stop $P
 adb shell am start -W -n $P/$C.Video --ei sinov 2; sleep 100; surat
 adb shell run-as $P ls -l cache | sed 's/^/NATIJA-FAYL: /'
