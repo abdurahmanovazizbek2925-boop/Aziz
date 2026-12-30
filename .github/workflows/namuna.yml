@@ -8,4 +8,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers scipy
+      - run: sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg >/dev/null
       - run: python n.py && ffmpeg -loglevel error -i n.wav -ac 1 -b:a 48k n.mp3 && base64 -w 900 n.mp3 | sed 's/^/V:/'
