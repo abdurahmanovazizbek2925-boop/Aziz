@@ -9,13 +9,8 @@ android {
         applicationId = "com.example.aziz.yordamchi2"
         minSdk = 24
         targetSdk = 35
-<<<<<<< HEAD
-        versionCode = 10
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
-=======
         versionCode = 11
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
->>>>>>> 1c2d702 (Har holatda uyg'onish, parol bilan ochish, tasdiq faqat xabar va qo'ng'iroqda, videoga internetdan rasm, uzunlik va ovoz tanlash)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
         versionName = "1.0"
     }
 }
