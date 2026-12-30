@@ -371,25 +371,78 @@ public class Video extends Oyna {
         List<String> sahna = sahnalar(qism);
         int urug = 1 + new java.util.Random().nextInt(100000);
         long oxirgi = 0;
-        int xato = 0;
-        for (int i = 0; i < sahna.size(); i++) {
-            holatga("Anime rasm chizilyapti " + (i + 1) + "/" + sahna.size() + "… (har biri 1 daqiqagacha)");
-            String manzil = "https://image.pollinations.ai/prompt/" + Uri.encode(
-                    "anime illustration, highly detailed background, bright cinematic colors, no text. " + sahna.get(i))
-                    + "?width=576&height=1024&nologo=true&seed=" + urug;
+        int radEtdi = 0, xato = 0;
+        for (int i = 0; i < sahna.size() && !isDestroyed(); i++) {
+            holatga("Anime rasm chizilyapti " + (i + 1) + "/" + sahna.size() + "… (1-3 daqiqadan)");
+            String tavsif = "anime illustration, highly detailed background, bright cinematic colors. " + sahna.get(i);
             Uri r = null;
-            for (int urinish = 0; r == null && urinish < 3 && xato < 2 && !isDestroyed(); urinish++) {
+            if (radEtdi < 2) {
+                String manzil = "https://image.pollinations.ai/prompt/" + Uri.encode(tavsif + ", no text")
+                        + "?width=576&height=1024&nologo=true&seed=" + urug;
                 long kut = 16000 - (System.currentTimeMillis() - oxirgi);
                 if (kut > 0) Thread.sleep(kut);
                 r = chizilgan(manzil, i);
                 oxirgi = System.currentTimeMillis();
+                radEtdi = r == null ? radEtdi + 1 : 0;
             }
-            if (r == null) {
-                xato++;
-                eslatma = "\nBa'zi rasmlar chizilmadi: rasm xizmati band, keyinroq urining." + eslatma;
-            } else xato = 0;
+            // birinchisi rad etsa, ko'ngillilar tarmog'i (AI Horde) chizadi
+            if (r == null && xato < 2) {
+                r = horde(tavsif, urug, i);
+                xato = r == null ? xato + 1 : 0;
+            }
+            if (r == null) eslatma = "\nBa'zi rasmlar chizilmadi: rasm xizmati band, keyinroq urining." + eslatma;
             manba.add(r != null ? r : kadr(i));
         }
+    }
+
+    private org.json.JSONObject hordeSorov(String yol, org.json.JSONObject tana) throws Exception {
+        java.net.HttpURLConnection u = ulan("https://aihorde.net/api/v2/generate/" + yol);
+        u.setRequestProperty("apikey", "0000000000");   // hamma uchun ochiq, ro'yxatsiz kalit
+        u.setRequestProperty("Client-Agent", "AIAziz:1.0:github.com/abdurahmanovazizbek2925-boop");
+        if (tana != null) {
+            u.setDoOutput(true);
+            u.setRequestProperty("Content-Type", "application/json");
+            u.getOutputStream().write(tana.toString().getBytes("UTF-8"));
+        }
+        if (u.getResponseCode() >= 300) throw new java.io.IOException("horde " + u.getResponseCode());
+        try (java.io.InputStream in = u.getInputStream()) {
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[4096];
+            for (int n; (n = in.read(b)) > 0; ) o.write(b, 0, n);
+            return new org.json.JSONObject(o.toString("UTF-8"));
+        }
+    }
+
+    private Uri horde(String tavsif, int urug, int n) {
+        try {
+            org.json.JSONObject tana = new org.json.JSONObject()
+                    .put("prompt", tavsif + " ### nsfw, text, watermark, lowres, blurry, bad anatomy")
+                    .put("params", new org.json.JSONObject().put("width", 448).put("height", 704).put("steps", 25)
+                            .put("cfg_scale", 7).put("sampler_name", "k_euler_a").put("seed", String.valueOf(urug)))
+                    .put("models", new org.json.JSONArray().put("Anything v5").put("Anything Diffusion")
+                            .put("MeinaMix").put("Deliberate"))
+                    .put("nsfw", false).put("censor_nsfw", true).put("r2", true);
+            String id = hordeSorov("async", tana).getString("id");
+            long muddat = System.currentTimeMillis() + 180000;
+            while (System.currentTimeMillis() < muddat && !isDestroyed()) {
+                Thread.sleep(6000);
+                org.json.JSONObject h = hordeSorov("check/" + id, null);
+                if (h.optBoolean("faulted") || !h.optBoolean("is_possible", true)) break;
+                if (!h.optBoolean("done")) continue;
+                org.json.JSONObject g = hordeSorov("status/" + id, null).getJSONArray("generations").getJSONObject(0);
+                if (g.optBoolean("censored")) break;
+                byte[] b = oqi(g.getString("img"));
+                if (android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length) == null) break;
+                File f = new File(getCacheDir(), "anime" + n + ".jpg");
+                try (FileOutputStream w = new FileOutputStream(f)) { w.write(b); }
+                android.util.Log.i("Video", "rasm horde " + n);
+                return Uri.fromFile(f);
+            }
+            android.util.Log.e("Video", "rasm horde vaqt yoki rad");
+        } catch (Exception e) {
+            android.util.Log.e("Video", "rasm horde " + e);
+        }
+        return null;
     }
 
     private Uri chizilgan(String manzil, int n) {
