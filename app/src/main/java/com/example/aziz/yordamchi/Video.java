@@ -21,7 +21,6 @@ import android.text.style.AbsoluteSizeSpan;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -59,7 +58,7 @@ public class Video extends Oyna {
     private final List<Uri> kliplar = new ArrayList<>();
     private Uri musiqa, tayyor;
     private EditText yozuv;
-    private CheckBox topsin;
+    private int uslub;   // 0: anime chizadi, 1: internetdan foto, 2: oddiy fon
     private int soniya, ovozTuri;   // 0 soniya: avtomatik; ovozTuri 3: ovozsiz
     private TextView holat;
     private Button ulash;
@@ -76,11 +75,7 @@ public class Video extends Oyna {
         tugma(ich, "🎵 Musiqa tanlash (ixtiyoriy)", () -> tanla("audio/*", 2, false));
         yozuv = maydon(ich, "Matn: har bir gap bitta kadrga yoziladi");
         yozuv.setMinLines(3);
-        topsin = new CheckBox(this);
-        topsin.setText("Matnga mos rasmni o'zing top (internet)");
-        topsin.setTextColor(Color.WHITE);
-        topsin.setChecked(true);
-        ich.addView(topsin);
+        tanlov("🎨 Rasmlar", new String[]{"Anime", "Foto", "Oddiy"}, i -> uslub = i);
         tanlov("⏱ Video uzunligi", new String[]{"Avto", "15 s", "30 s", "60 s"}, i -> soniya = new int[]{0, 15, 30, 60}[i]);
         tanlov("🗣 Ovoz", new String[]{"Ayol", "Erkak", "Telefon", "Ovozsiz"}, i -> ovozTuri = i);
         tugma(ich, "✨ Yasash", this::boshla);
@@ -91,7 +86,7 @@ public class Video extends Oyna {
         if (sinov > 0) holat.postDelayed(() -> new Thread(() -> {
             soniya = sinov == 1 ? 15 : 0;
             try {
-                String m = sinov == 1 ? "Dushanbadan boshlayman... Mukammal sharoitni kutma. Xo'sh, sen nimani kechiktirib yuribsan?" : "Salom, bu sinov videosi. Ikkinchi kadr ham bor! Uchinchi gap ancha uzunroq bo'lib, qatorga sig'maydi.";
+                String m = sinov == 1 ? "Bu shaharda ikki aka-uka yashardi. Bir kuni ular qizil varrak uchirishdi. Tun tushdi." : "Salom, bu sinov videosi. Ikkinchi kadr ham bor! Uchinchi gap ancha uzunroq bo'lib, qatorga sig'maydi.";
                 musiqa = Uri.fromFile(wav("musiqa.wav", 44100, 2, 2));
                 if (sinov == 2) {
                     kliplar.add(Uri.fromFile(new File(getCacheDir(), "tayyor.mp4")).buildUpon().build());
@@ -102,7 +97,7 @@ public class Video extends Oyna {
                 }
                 band = true;
                 File ov = wav("ovoz.wav", 24000, 1, 7);
-                List<Uri> mm = tayyorla(m, sinov == 1);
+                List<Uri> mm = tayyorla(m, sinov == 1 ? 0 : 2);
                 runOnUiThread(() -> { try { yasash(m, ov, mm); } catch (Exception e) { android.util.Log.e("Video", "sinov", e); } });
             } catch (Exception e) { android.util.Log.e("Video", "sinov", e); }
         }).start(), 1500);
@@ -182,11 +177,12 @@ public class Video extends Oyna {
         eslatma = "";
         boolean kerak = ovozTuri < 3 && !matn.isEmpty();
         final int tur = ovozTuri;
-        final boolean top = topsin.isChecked();
+        final int rasmUslubi = uslub;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         new Thread(() -> {
             File o = kerak ? ovoz.faylga(matn, tur) : null;
             List<Uri> manba;
-            try { manba = tayyorla(matn, top); }
+            try { manba = tayyorla(matn, rasmUslubi); }
             catch (Exception | OutOfMemoryError e) {
                 runOnUiThread(() -> { band = false; holat.setText("Rasmni o'qib bo'lmadi."); });
                 return;
@@ -218,19 +214,26 @@ public class Video extends Oyna {
     }
 
     /** rasmlarga yozuv oldindan chiziladi: har bir kadrda faqat o'z gapi turadi */
-    private List<Uri> tayyorla(String matn, boolean top) throws Exception {
+    private List<Uri> tayyorla(String matn, int rasmUslubi) throws Exception {
         List<String> gap = gaplar(matn);
         List<Uri> manba = new ArrayList<>(kliplar);
         if (manba.isEmpty()) {
-            List<String> soz = top ? kalitSozlar(gap) : null;
-            for (int i = 0; i < gap.size(); i++) {
-                Uri r = null;
-                if (soz != null) {
-                    r = internetRasm(soz.get(i), i);
-                    if (r == null) r = internetRasm(MAVZU[i % MAVZU.length], i);
-                    if (r == null) eslatma = "\nBa'zi rasmlar topilmadi: internetni tekshiring." + eslatma;
+            int soni = Math.min(12, gap.size());
+            List<String> qism = new ArrayList<>();
+            for (int i = 0; i < soni; i++) qism.add(yozuvi(gap, i, soni));
+            if (rasmUslubi == 0) animeChiz(qism, manba);
+            else {
+                List<String> soz = rasmUslubi == 1 ? kalitSozlar(qism) : null;
+                for (int i = 0; i < soni; i++) {
+                    Uri r = null;
+                    if (soz != null) {
+                        holatga("Rasm qidirilyapti " + (i + 1) + "/" + soni + "…");
+                        r = internetRasm(soz.get(i), i);
+                        if (r == null) r = internetRasm(MAVZU[i % MAVZU.length], i);
+                        if (r == null) eslatma = "\nBa'zi rasmlar topilmadi: internetni tekshiring." + eslatma;
+                    }
+                    manba.add(r != null ? r : kadr(i));
                 }
-                manba.add(r != null ? r : kadr(i));
             }
         }
         for (int i = 0; i < manba.size(); i++)
@@ -357,6 +360,88 @@ public class Video extends Oyna {
         return null;
     }
 
+    private void holatga(String m) { runOnUiThread(() -> holat.setText(m)); }
+
+    /** har bir gap uchun sahna tavsifi (inglizcha): Gemini; bo'lmasa oddiy tarjima */
+    private List<String> sahnalar(List<String> gap) {
+        List<String> natija = new ArrayList<>(java.util.Collections.nCopies(gap.size(), ""));
+        String kalit = Ovoz.sozlama(this).getString("kalit", "");
+        int topildi = 0;
+        if (!kalit.isEmpty()) {
+            StringBuilder q = new StringBuilder("These Uzbek sentences are one story. First write one line starting with "
+                    + "CHARACTERS: describing the recurring characters' look in English (age, hair, clothes colors). "
+                    + "Then for each numbered sentence write one numbered line: what is visible in that scene, in English.");
+            for (int i = 0; i < gap.size(); i++) q.append('\n').append(i + 1).append(". ").append(gap.get(i));
+            String javob = Suhbat.erkin(kalit, "Faqat so'ralgan qatorlarni yoz.", new org.json.JSONArray(), q.toString(), null);
+            java.util.regex.Matcher k = java.util.regex.Pattern.compile("CHARACTERS\\W*:\\s*(.+)").matcher(javob);
+            String odam = k.find() ? k.group(1).replace("*", "").trim() + ". " : "";
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^\\W*(\\d+)[.):]\\s*(.+)$").matcher(javob);
+            while (m.find()) {
+                int i = Integer.parseInt(m.group(1)) - 1;
+                if (i >= 0 && i < natija.size()) { natija.set(i, odam + m.group(2).replace("*", "").trim()); topildi++; }
+            }
+            if (topildi == 0) eslatma += "\nGemini: " + (javob.length() > 80 ? javob.substring(0, 80) : javob);
+        }
+        for (int i = 0; i < gap.size(); i++) if (natija.get(i).isEmpty()) natija.set(i, tarjima(gap.get(i)));
+        return natija;
+    }
+
+    private String tarjima(String gap) {
+        try {
+            return new org.json.JSONObject(new String(oqi("https://api.mymemory.translated.net/get?langpair=uz%7Cen&q="
+                    + Uri.encode(gap)), "UTF-8")).getJSONObject("responseData").getString("translatedText");
+        } catch (Exception e) {
+            return gap;
+        }
+    }
+
+    /** bepul rasm chizuvchi xizmat (Pollinations): so'rovlar orasida kutish kerak */
+    private void animeChiz(List<String> qism, List<Uri> manba) throws Exception {
+        holatga("Sahnalar o'ylanyapti…");
+        List<String> sahna = sahnalar(qism);
+        int urug = 1 + new java.util.Random().nextInt(100000);
+        long oxirgi = 0;
+        int xato = 0;
+        for (int i = 0; i < sahna.size(); i++) {
+            holatga("Anime rasm chizilyapti " + (i + 1) + "/" + sahna.size() + "… (har biri 1 daqiqagacha)");
+            String manzil = "https://image.pollinations.ai/prompt/" + Uri.encode(
+                    "anime illustration, highly detailed background, bright cinematic colors, no text. " + sahna.get(i))
+                    + "?width=576&height=1024&nologo=true&seed=" + urug;
+            Uri r = null;
+            for (int urinish = 0; r == null && urinish < 3 && xato < 2 && !isDestroyed(); urinish++) {
+                long kut = 16000 - (System.currentTimeMillis() - oxirgi);
+                if (kut > 0) Thread.sleep(kut);
+                r = chizilgan(manzil, i);
+                oxirgi = System.currentTimeMillis();
+            }
+            if (r == null) {
+                xato++;
+                eslatma = "\nBa'zi rasmlar chizilmadi: rasm xizmati band, keyinroq urining." + eslatma;
+            } else xato = 0;
+            manba.add(r != null ? r : kadr(i));
+        }
+    }
+
+    private Uri chizilgan(String manzil, int n) {
+        try {
+            java.net.HttpURLConnection u = ulan(manzil);
+            u.setReadTimeout(90000);
+            int kod = u.getResponseCode();
+            if (kod != 200) { android.util.Log.e("Video", "rasm chizish " + kod); return null; }
+            File f = new File(getCacheDir(), "anime" + n + ".jpg");
+            try (java.io.InputStream in = u.getInputStream(); FileOutputStream w = new FileOutputStream(f)) {
+                byte[] b = new byte[1 << 16];
+                for (int k; (k = in.read(b)) > 0; ) w.write(b, 0, k);
+            }
+            if (android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath()) == null) return null;
+            android.util.Log.i("Video", "rasm chizildi " + n);
+            return Uri.fromFile(f);
+        } catch (Exception e) {
+            android.util.Log.e("Video", "rasm chizish " + e);
+            return null;
+        }
+    }
+
     /** gaplar kadrlarga teng bo'linadi */
     private static String yozuvi(List<String> gap, int i, int soni) {
         if (gap.isEmpty()) return "";
@@ -407,11 +492,15 @@ public class Video extends Oyna {
                 olcham -= 4;
             } while (l.getHeight() > 420 && olcham > 20);
             float y = Math.min(950, 1100 - l.getHeight());
-            Paint fon = new Paint(Paint.ANTI_ALIAS_FLAG);
-            fon.setColor(0xAA000000);
-            c.drawRoundRect(76, y - 20, 644, y + l.getHeight() + 20, 24, 24, fon);
             c.save();
             c.translate(100, y);
+            p.setStyle(Paint.Style.STROKE);
+            p.setStrokeWidth(10);
+            p.setStrokeJoin(Paint.Join.ROUND);
+            p.setColor(Color.BLACK);
+            l.draw(c);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.WHITE);
             l.draw(c);
             c.restore();
         }
