@@ -45,7 +45,7 @@ public class TugmaXizmati extends AccessibilityService {
         // ekran o'chganda ilova qulfi qo'yiladi
         registerReceiver(new android.content.BroadcastReceiver() {
             @Override public void onReceive(Context c, Intent i) {
-                if (!QulfEkran.pin(c).isEmpty()) QulfEkran.yop(TugmaXizmati.this);
+                if (QulfEkran.bor(c)) QulfEkran.yop(TugmaXizmati.this);
             }
         }, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
     }

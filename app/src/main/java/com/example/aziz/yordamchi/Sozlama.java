@@ -49,7 +49,7 @@ public class Sozlama extends Oyna {
 
         tugma(ich, "▶️ Ovozni sinash", () -> ovoz.gapir("Salom! Men sizning yordamchingizman.", true, null));
         tugma(ich, "📩 Xabarlarni o'qishga ruxsat (Instagram, Telegram, SMS)", () -> startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
-        kalitcha(ich, "🔔 Xabar kelsa o'qib bersin", "xabar_ayt", true, null);
+        kalitcha(ich, "🔔 Xabar kelsa o'qib bersin", "xabar_ayt", false, null);
         EditText sh = maydon(ich, "Shahringiz (hozir: " + Ovoz.sozlama(this).getString("shahar", "Tashkent") + ")");
         sh.setSingleLine(true);
         tugma(ich, "Shaharni saqlash", () -> {

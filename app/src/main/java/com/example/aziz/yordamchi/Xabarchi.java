@@ -46,7 +46,7 @@ public class Xabarchi extends NotificationListenerService {
             for (int i = Math.max(0, eski.length() - 79); i < eski.length(); i++)
                 if (!eski.get(i).toString().equals(x.toString())) yangi.put(eski.get(i));
                 else bor = true;
-            if (!bor && Ovoz.sozlama(this).getBoolean("xabar_ayt", true)) {
+            if (!bor && Ovoz.sozlama(this).getBoolean("xabar_ayt", false)) {
                 String nom = t.equals("sms") ? "SMS" : t.equals("telegram") ? "Telegram" : "Instagram";
                 navbat.add(nom + ". " + kim + ". " + matn + ".");
                 aytish();

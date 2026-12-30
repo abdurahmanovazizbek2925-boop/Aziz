@@ -21,6 +21,10 @@ public class QulfEkran extends Activity {
 
     static String pin(Context c) { return Ovoz.sozlama(c).getString("pin", ""); }
 
+    static String chizma(Context c) { return Ovoz.sozlama(c).getString("chizma", ""); }
+
+    static boolean bor(Context c) { return !pin(c).isEmpty() || !chizma(c).isEmpty(); }
+
     static boolean yopiq() { return qatlam != null; }
 
     static boolean och() {
@@ -49,6 +53,29 @@ public class QulfEkran extends Activity {
         nuqta.setGravity(Gravity.CENTER);
         l.addView(t);
         l.addView(nuqta, new LinearLayout.LayoutParams(-1, (int) (70 * d)));
+        LinearLayout raqamlar = new LinearLayout(c);
+        raqamlar.setOrientation(LinearLayout.VERTICAL);
+        if (!chizma(c).isEmpty()) {
+            t.setText("🔒 Chizmani chizing yoki kalit so'zni ayting");
+            Chizma ch = new Chizma(c, s -> {
+                if (s.equals(chizma(c))) och();
+                else t.setText("Chizma noto'g'ri");
+            });
+            l.addView(ch, new LinearLayout.LayoutParams((int) (300 * d), (int) (300 * d)));
+            if (!pin(c).isEmpty()) {
+                raqamlar.setVisibility(View.GONE);
+                Button almash = new Button(c);
+                almash.setText("PIN bilan ochish");
+                almash.setOnClickListener(v -> {
+                    ch.setVisibility(View.GONE);
+                    almash.setVisibility(View.GONE);
+                    raqamlar.setVisibility(View.VISIBLE);
+                    t.setText("🔒 PIN kiriting");
+                });
+                l.addView(almash, new LinearLayout.LayoutParams(-2, -2));
+            } else raqamlar.setVisibility(View.GONE);
+        }
+        l.addView(raqamlar);
         StringBuilder kiritildi = new StringBuilder();
         String[] tugmalar = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "✓"};
         LinearLayout qator = null;
@@ -56,7 +83,7 @@ public class QulfEkran extends Activity {
             if (i % 3 == 0) {
                 qator = new LinearLayout(c);
                 qator.setGravity(Gravity.CENTER);
-                l.addView(qator);
+                raqamlar.addView(qator);
             }
             String s = tugmalar[i];
             Button b = new Button(c);
@@ -131,6 +158,36 @@ public class QulfEkran extends Activity {
         l.addView(t);
         l.addView(e, new LinearLayout.LayoutParams(-1, -2));
         l.addView(k);
-        setContentView(l);
+        TextView cy = new TextView(this);
+        cy.setText("Yoki chizma: kamida 4 ta nuqtani birlashtiring, keyin yana bir marta takrorlang.");
+        cy.setTextColor(Color.WHITE);
+        cy.setTextSize(16);
+        cy.setPadding(0, 40, 0, 20);
+        String[] birinchi = {""};
+        Chizma ch = new Chizma(this, s -> {
+            if (s.length() < 4) cy.setText("Kamida 4 ta nuqta");
+            else if (birinchi[0].isEmpty()) { birinchi[0] = s; cy.setText("Yana bir marta chizing"); }
+            else if (!birinchi[0].equals(s)) { birinchi[0] = ""; cy.setText("Mos kelmadi, boshidan chizing"); }
+            else if (!TugmaXizmati.yoqilgan(this)) cy.setText("Avval Sozlamalarda «Ovoz tugmalarini yoqish» orqali xizmatni yoqing.");
+            else {
+                Ovoz.sozlama(this).edit().putString("chizma", s).apply();
+                Toast.makeText(this, "Chizma saqlandi ✅", Toast.LENGTH_SHORT).show();
+                finish();
+            }
+        });
+        Button ochir = new Button(this);
+        ochir.setText("Chizmani o'chirish");
+        ochir.setOnClickListener(v -> {
+            Ovoz.sozlama(this).edit().remove("chizma").apply();
+            Toast.makeText(this, "Chizma o'chirildi", Toast.LENGTH_SHORT).show();
+        });
+        l.addView(cy);
+        l.addView(ch, new LinearLayout.LayoutParams((int) (260 * getResources().getDisplayMetrics().density),
+                (int) (260 * getResources().getDisplayMetrics().density)));
+        l.addView(ochir);
+        ScrollView aylanma = new ScrollView(this);
+        aylanma.setBackgroundColor(Color.rgb(12, 16, 32));
+        aylanma.addView(l);
+        setContentView(aylanma);
     }
 }

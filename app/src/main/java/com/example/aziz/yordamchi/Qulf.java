@@ -57,7 +57,7 @@ public class Qulf extends Activity {
 
         yozuv(l, "🔒 Ilova qulfi", 22, Color.WHITE);
         yozuv(l, "PIN qo'ysangiz, ekran o'chib yonganda butun ekranni yopadi. PIN yoki kalit so'z bilan ochiladi.", 14, 0xFFB8C0E8);
-        tugma(l, "🔢 PIN-kod qo'yish", () -> startActivity(new Intent(this, QulfEkran.class)));
+        tugma(l, "🔢 PIN-kod yoki chizma qo'yish", () -> startActivity(new Intent(this, QulfEkran.class)));
 
         yozuv(l, "🗝 Kalit so'z", 22, Color.WHITE);
         yozuv(l, "«Telefonni och» desangiz, «Parol?» deb so'raydi, shu so'zni aytasiz. "
