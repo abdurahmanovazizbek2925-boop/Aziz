@@ -23,7 +23,7 @@ which ffmpeg || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/
 echo "NATIJA-VIDEO2: $(ffprobe -v error -show_entries format=duration:stream=codec_type,width,height -of compact t.mp4 | tr "\n" " ")"
 ffmpeg -v error -ss 3 -i t.mp4 -frames:v 1 k1.png; ffmpeg -v error -ss 9 -i t.mp4 -frames:v 1 k2.png
 echo "NATIJA-JARAYON: $(adb shell pidof $P)"
-adb logcat -d | grep -E "FATAL|AndroidRuntime:|E Video|I Video" | tail -40
+adb logcat -d | grep -E "FATAL|AndroidRuntime:|E Video|I Video|E AndroidRuntime" | tail -40
 python3 -m pip install -q pillow
 python3 -c "
 from PIL import Image
