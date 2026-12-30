@@ -223,6 +223,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
 
     private boolean qulflangan() {
+        if (QulfEkran.yopiq()) return true;
         return getSystemService(android.app.KeyguardManager.class).isKeyguardLocked();
     }
 
@@ -840,7 +841,11 @@ public class MainActivity extends Activity implements RecognitionListener {
                 String n;
                 try { n = ish.call(); } catch (Exception e) { n = "Bajarib bo'lmadi."; }
                 final String natija = n;
-                h.post(() -> { if (!isFinishing() && !isDestroyed()) gapir(natija, true, () -> tugadi(4000)); });
+                h.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    gapir(natija, true, () -> tugadi(4000));
+                    if (!doimOvoz()) ovozchi.gapir(natija, true, null);   // so'ralgan ma'lumot doim ovozda
+                });
             }).start();
             return;
         }

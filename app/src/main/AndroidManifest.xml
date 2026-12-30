@@ -47,7 +47,7 @@
         <activity android:name=".Video" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".Sozlama" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".Tanishuv" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
-        <activity android:name=".QulfEkran" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" />
+        <activity android:name=".QulfEkran" android:exported="false" />
         <receiver android:name=".Eslatma" android:exported="false" />
         <service android:name=".Xabarchi" android:exported="true" android:label="AI Aziz: xabarlar"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">

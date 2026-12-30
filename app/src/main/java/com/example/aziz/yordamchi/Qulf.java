@@ -1,13 +1,10 @@
 package com.example.aziz.yordamchi;
 
 import android.app.Activity;
-import android.app.KeyguardManager;
-import android.app.admin.DevicePolicyManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -24,7 +21,7 @@ public class Qulf extends Activity {
     static String kalit(Context c) { return c.getSharedPreferences("sozlama", MODE_PRIVATE).getString("kalit_soz", ""); }
     static boolean yoqilgan(Context c) { return !kalit(c).isEmpty(); }
 
-    private TextView holat, mashqYozuvi;
+    private TextView mashqYozuvi;
     private Eshituvchi eshit;
     private final Set<String> yangi = new HashSet<>();
     private int marta;
@@ -58,12 +55,9 @@ public class Qulf extends Activity {
         s.setBackgroundColor(0xFF0B0F2E);
         s.addView(l);
 
-        yozuv(l, "🔒 Telefon qulfi", 22, Color.WHITE);
-        holat = yozuv(l, "", 15, Color.WHITE);
-        tugma(l, "Qulf yoki PIN kod qo'yish", () -> {
-            try { startActivity(new Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD)); }
-            catch (Exception e) { startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); }
-        });
+        yozuv(l, "🔒 Ilova qulfi", 22, Color.WHITE);
+        yozuv(l, "PIN qo'ysangiz, ekran o'chib yonganda butun ekranni yopadi. PIN yoki kalit so'z bilan ochiladi.", 14, 0xFFB8C0E8);
+        tugma(l, "🔢 PIN-kod qo'yish", () -> startActivity(new Intent(this, QulfEkran.class)));
 
         yozuv(l, "🗝 Kalit so'z", 22, Color.WHITE);
         yozuv(l, "«Telefonni och» desangiz, «Parol?» deb so'raydi, shu so'zni aytasiz. "
@@ -141,13 +135,6 @@ public class Qulf extends Activity {
         if (eshit != null) { eshit.toxta(); eshit = null; }
         Quloq.mashq = false;
         Quloq.yangilash();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        boolean bor = getSystemService(KeyguardManager.class).isDeviceSecure();
-        holat.setText(bor ? "✅ Qulf / PIN kod qo'yilgan. Kalit so'z to'g'ri bo'lsa PIN oynasi chiqadi."
-                : "⚠️ Qulf yoki PIN kod yo'q. Kalit so'z bilan ekran to'liq ochiladi.");
     }
 
     @Override protected void onPause() {

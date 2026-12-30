@@ -12,8 +12,13 @@ final class Mms {
     private static OrtSession sessiya;
     private static JSONObject lugat;
 
+    static volatile String xato;
+
+    static void tayyorla(Context c) { yarat(c, "a", "tayyorlov.wav"); }
+
     static synchronized File yarat(Context c, String matn, String nom) {
         try {
+            xato = null;
             OrtEnvironment env = OrtEnvironment.getEnvironment();
             if (sessiya == null) {
                 File m = new File(c.getFilesDir(), "mms1.onnx");
@@ -59,6 +64,7 @@ final class Mms {
             return f;
         } catch (Throwable e) {
             android.util.Log.e("Mms", "ovoz", e);
+            xato = String.valueOf(e);
             return null;
         }
     }

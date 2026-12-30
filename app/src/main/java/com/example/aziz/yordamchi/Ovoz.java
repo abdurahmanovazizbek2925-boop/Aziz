@@ -37,6 +37,7 @@ final class Ovoz {
 
     Ovoz(Context context) {
         c = context.getApplicationContext();
+        new Thread(() -> Mms.tayyorla(c)).start();
         tts = new TextToSpeech(c, st -> {
             if (st != TextToSpeech.SUCCESS || tts == null) return;
             for (String til : new String[]{"uz", "tr"})
@@ -66,20 +67,40 @@ final class Ovoz {
         final int n = navbat;
         SharedPreferences s = sozlama(c);
         if (!s.getBoolean("tabiiy", true)) { telefon(matn); return; }
+        java.util.concurrent.BlockingQueue<Object> q = new java.util.concurrent.LinkedBlockingQueue<>();
         new Thread(() -> {
-            File f = Mms.yarat(c, matn, "javob.wav");
-            h.post(() -> {
+            int i = 0;
+            for (String gap : matn.split("(?<=[.!?\\n])")) {
                 if (n != navbat) return;
-                if (f == null) { telefon(matn); return; }
-                try {
-                    pleyer = new MediaPlayer();
-                    pleyer.setDataSource(f.getAbsolutePath());
-                    pleyer.setOnCompletionListener(m -> bitdi());
-                    pleyer.prepare();
-                    pleyer.start();
-                } catch (Exception e) { telefon(matn); }
-            });
+                if (gap.trim().isEmpty()) continue;
+                File f = Mms.yarat(c, gap, "javob" + n + "_" + i++ + ".wav");
+                if (f != null) q.add(f);
+                else if (Mms.xato != null) break;
+            }
+            q.add("tamom");
         }).start();
+        navbatdagi(q, n, matn, false);
+    }
+
+    private void navbatdagi(java.util.concurrent.BlockingQueue<Object> q, int n, String matn, boolean aytildi) {
+        if (n != navbat) return;
+        Object x = q.poll();
+        if (x == null) { h.postDelayed(() -> navbatdagi(q, n, matn, aytildi), 100); return; }
+        if (!(x instanceof File)) {
+            if (aytildi) { bitdi(); return; }
+            if (Mms.xato != null) android.widget.Toast.makeText(c, "Yangi ovoz ishlamadi: " + Mms.xato, android.widget.Toast.LENGTH_LONG).show();
+            telefon(matn);
+            return;
+        }
+        File f = (File) x;
+        try {
+            if (pleyer != null) pleyer.release();
+            pleyer = new MediaPlayer();
+            pleyer.setDataSource(f.getAbsolutePath());
+            pleyer.setOnCompletionListener(m -> { f.delete(); navbatdagi(q, n, matn, true); });
+            pleyer.prepare();
+            pleyer.start();
+        } catch (Exception e) { telefon(matn); }
     }
 
     private void telefon(String matn) {

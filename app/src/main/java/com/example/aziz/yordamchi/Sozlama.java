@@ -48,8 +48,18 @@ public class Sozlama extends Oyna {
         ich.addView(tez);
 
         tugma(ich, "▶️ Ovozni sinash", () -> ovoz.gapir("Salom! Men sizning yordamchingizman.", true, null));
-        tugma(ich, "🔢 Ilova PIN-kodini qo'yish", () -> startActivity(new Intent(this, QulfEkran.class).putExtra("yangi", true)));
         tugma(ich, "📩 Xabarlarni o'qishga ruxsat (Instagram, Telegram, SMS)", () -> startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+        kalitcha(ich, "🔔 Xabar kelsa o'qib bersin", "xabar_ayt", true, null);
+        EditText sh = maydon(ich, "Shahringiz (hozir: " + Ovoz.sozlama(this).getString("shahar", "Tashkent") + ")");
+        sh.setSingleLine(true);
+        tugma(ich, "Shaharni saqlash", () -> {
+            String x = sh.getText().toString().trim();
+            if (x.isEmpty()) return;
+            Ovoz.sozlama(this).edit().putString("shahar", x).apply();
+            sh.setText("");
+            sh.setHint("Shahringiz (hozir: " + x + ")");
+            Toast.makeText(this, "Saqlandi ✅", Toast.LENGTH_SHORT).show();
+        });
         tugma(ich, "Ovoz tugmalarini yoqish", () -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         tugma(ich, "🔒 Qulf, kalit so'z, ismni o'rgatish", () -> startActivity(new Intent(this, Qulf.class)));
         tugma(ich, "👤 Ma'lumotlarim va Google akkaunt", () -> startActivity(new Intent(this, Tanishuv.class)));
