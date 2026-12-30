@@ -65,6 +65,9 @@ public class Video extends Oyna {
     private Transformer ishchi;
     private boolean band;
     private Ovoz ovoz;
+    private LinearLayout qator;
+    private android.widget.HorizontalScrollView qatorOrni;
+    private android.widget.VideoView korish;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -72,16 +75,44 @@ public class Video extends Oyna {
         ovoz = new Ovoz(this);
         holat = pufak("Rasm yoki videolarni tanlang va matn yozing. Rasm bo'lmasa ham, matndan o'zim kadr chizaman.", false);
         tugma(ich, "🖼 Rasm va videolarni tanlash", () -> tanla("*/*", 1, true));
+        qatorOrni = new android.widget.HorizontalScrollView(this);
+        qator = new LinearLayout(this);
+        qatorOrni.addView(qator);
+        qatorOrni.setVisibility(android.view.View.GONE);
+        ich.addView(qatorOrni);
         tugma(ich, "🎵 Musiqa tanlash (ixtiyoriy)", () -> tanla("audio/*", 2, false));
         yozuv = maydon(ich, "Matn: har bir gap bitta kadrga yoziladi");
         yozuv.setMinLines(3);
-        tanlov("🎨 Rasmlar", new String[]{"Anime", "Foto", "Oddiy"}, i -> uslub = i);
+        android.widget.Switch chiz = new android.widget.Switch(this);
+        chiz.setText("🎨 O'zi anime rasm chizsin");
+        chiz.setTextColor(Color.WHITE);
+        chiz.setTextSize(15);
+        chiz.setPadding(0, 16, 0, 16);
+        ich.addView(chiz);
+        LinearLayout boshqa = new LinearLayout(this);
+        boshqa.setOrientation(LinearLayout.VERTICAL);
+        ich.addView(boshqa);
+        LinearLayout asosiy = ich;
+        ich = boshqa;
+        final int[] fon = {1};
+        tanlov("Unda rasm qayerdan olinsin", new String[]{"Internetdan foto", "Oddiy fon"}, i -> { fon[0] = i + 1; uslub = i + 1; });
+        ich = asosiy;
+        chiz.setOnCheckedChangeListener((v, yoniq) -> {
+            uslub = yoniq ? 0 : fon[0];
+            boshqa.setVisibility(yoniq ? android.view.View.GONE : android.view.View.VISIBLE);
+            Ovoz.sozlama(this).edit().putBoolean("anime", yoniq).apply();
+        });
+        boolean anime = Ovoz.sozlama(this).getBoolean("anime", true);
+        uslub = anime ? 0 : 1;
+        chiz.setChecked(anime);
+        boshqa.setVisibility(anime ? android.view.View.GONE : android.view.View.VISIBLE);
         tanlov("⏱ Video uzunligi", new String[]{"Avto", "15 s", "30 s", "60 s"}, i -> soniya = new int[]{0, 15, 30, 60}[i]);
         tanlov("🗣 Ovoz", new String[]{"Ayol", "Erkak", "Telefon", "Ovozsiz"}, i -> ovozTuri = i);
         tugma(ich, "✨ Yasash", this::boshla);
         ulash = tugma(ich, "📤 Instagramga ulashish", () -> Tahlil.ulash(this, tayyor));
         ulash.setEnabled(false);
         ulash.setAlpha(0.4f);
+<<<<<<< ours
         int sinov = getIntent().getIntExtra("sinov", 0);
         if (sinov > 0) holat.postDelayed(() -> new Thread(() -> {
             soniya = sinov == 1 ? 15 : 0;
@@ -112,6 +143,76 @@ public class Video extends Oyna {
         File f = new File(getCacheDir(), nom);
         try (FileOutputStream o = new FileOutputStream(f)) { o.write(b.array()); }
         return f;
+=======
+        korish = new android.widget.VideoView(this);
+        korish.setVisibility(android.view.View.GONE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, (int) (480 * getResources().getDisplayMetrics().density));
+        lp.topMargin = 24;
+        ich.addView(korish, lp);
+    }
+
+    /** tayyor videoni tugmalar ostida ko'rsatadi */
+    private void korsatVideo() {
+        korish.setVisibility(android.view.View.VISIBLE);
+        android.widget.MediaController m = new android.widget.MediaController(this);
+        m.setAnchorView(korish);
+        korish.setMediaController(m);
+        korish.setVideoURI(tayyor);
+        korish.setOnPreparedListener(p -> {
+            korish.start();
+            korish.post(() -> korish.requestRectangleOnScreen(
+                    new android.graphics.Rect(0, 0, korish.getWidth(), korish.getHeight()), false));
+        });
+    }
+
+    /** tanlangan fayllar tartib raqami bilan; bosilsa bir o'rin oldinga, bosib turilsa o'chadi */
+    private void korsat() {
+        qator.removeAllViews();
+        qatorOrni.setVisibility(kliplar.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        int o = (int) (84 * getResources().getDisplayMetrics().density);
+        for (int i = 0; i < kliplar.size(); i++) {
+            final int n = i;
+            android.widget.FrameLayout f = new android.widget.FrameLayout(this);
+            android.widget.ImageView r = new android.widget.ImageView(this);
+            r.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            r.setBackgroundColor(0x33FFFFFF);
+            f.addView(r, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            TextView t = new TextView(this);
+            t.setText(" " + (i + 1) + " ");
+            t.setTextColor(Color.WHITE);
+            t.setTextSize(16);
+            t.setBackgroundColor(0xCC6A4BD8);
+            f.addView(t, new android.widget.FrameLayout.LayoutParams(-2, -2));
+            f.setOnClickListener(v -> {
+                if (n > 0) { java.util.Collections.swap(kliplar, n, n - 1); korsat(); }
+            });
+            f.setOnLongClickListener(v -> { kliplar.remove(n); korsat(); return true; });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(o, o);
+            lp.setMargins(0, 8, 12, 8);
+            qator.addView(f, lp);
+            Uri u = kliplar.get(i);
+            new Thread(() -> {
+                Bitmap b = kichik(u);
+                runOnUiThread(() -> r.setImageBitmap(b));
+            }).start();
+        }
+        holat.setText(kliplar.size() + " ta fayl tanlandi" + (musiqa != null ? ", musiqa bor" : "")
+                + (kliplar.size() > 1 ? ". Rasmni bossangiz bir o'rin oldinga o'tadi, bosib tursangiz o'chadi." : ""));
+    }
+
+    private Bitmap kichik(Uri u) {
+        try {
+            if (Build.VERSION.SDK_INT >= 29 && "content".equals(u.getScheme()))
+                return getContentResolver().loadThumbnail(u, new android.util.Size(256, 256), null);
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = 8;
+            try (java.io.InputStream in = getContentResolver().openInputStream(u)) {
+                return android.graphics.BitmapFactory.decodeStream(in, null, o);
+            }
+        } catch (Exception | OutOfMemoryError e) {
+            return null;
+        }
+>>>>>>> theirs
     }
 
     private interface Tanlandi { void tanla(int i); }
@@ -156,6 +257,13 @@ public class Video extends Oyna {
         Intent i = new Intent(Intent.ACTION_GET_CONTENT).setType(tur).addCategory(Intent.CATEGORY_OPENABLE)
                 .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, kop);
         if (kod == 1) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "video/*"});
+        if (kod == 1 && Build.VERSION.SDK_INT >= 33) {   // tanlash tartibini saqlaydigan galereya
+            Intent g = new Intent(MediaStore.ACTION_PICK_IMAGES)
+                    .putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, 30)
+                    .putExtra("android.provider.extra.PICK_IMAGES_IN_ORDER", true);
+            try { startActivityForResult(g, kod); return; }
+            catch (Exception ignored) { }
+        }
         try { startActivityForResult(i, kod); }
         catch (Exception e) { Toast.makeText(this, "Fayl tanlab bo'lmadi", Toast.LENGTH_SHORT).show(); }
     }
@@ -164,8 +272,13 @@ public class Video extends Oyna {
         if (natija != RESULT_OK || d == null) return;
         List<Uri> l = Tahlil.uriler(d);
         if (l.isEmpty()) return;
-        if (kod == 1) { kliplar.clear(); kliplar.addAll(l); } else musiqa = l.get(0);
-        holat.setText(kliplar.size() + " ta fayl tanlandi" + (musiqa != null ? ", musiqa bor" : ""));
+        if (kod == 1) {   // yangi tanlanganlar oxiriga qo'shiladi
+            for (Uri u : l) if (!kliplar.contains(u)) kliplar.add(u);
+            korsat();
+        } else {
+            musiqa = l.get(0);
+            holat.setText(kliplar.size() + " ta fayl tanlandi, musiqa bor");
+        }
     }
 
     private void boshla() {
@@ -703,6 +816,7 @@ public class Video extends Oyna {
             ulash.setEnabled(true);
             ulash.setAlpha(1f);
             holat.setText("Tayyor ✅ Galereyada: Movies / AI Aziz" + eslatma);
+                korsatVideo();
             android.util.Log.i("Video", "tayyor " + fayl.length());
         } catch (Exception e) { holat.setText("Saqlab bo'lmadi."); }
     }
