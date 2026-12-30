@@ -9,7 +9,7 @@ android {
         applicationId = "com.example.aziz.yordamchi2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 11
+        versionCode = 12
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         versionName = "1.0"
     }
