@@ -146,6 +146,8 @@ public class MainActivity extends Activity implements RecognitionListener {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         ochiq = this;
+        Suhbat.ilova = getApplicationContext();
+        Hisobot.tikla(this);
         panel = this instanceof PanelActivity;
         if (panel) yasaPanel(); else yasaEkran();
         ArrayList<String> kerak = new ArrayList<>();
@@ -258,6 +260,7 @@ public class MainActivity extends Activity implements RecognitionListener {
     }
 
     private void qulfOch() {
+        if (QulfEkran.och()) { javob.setText("Tasdiqlandi ✅"); tugadi(600); return; }
         android.app.KeyguardManager k = getSystemService(android.app.KeyguardManager.class);
         qulfUstida();
         javob.setText(k.isDeviceSecure() ? "Tasdiqlandi ✅ PIN oynasi chiqyapti." : "Tasdiqlandi ✅");
@@ -830,6 +833,17 @@ public class MainActivity extends Activity implements RecognitionListener {
     private void buyruq(String t, String asl) {
         tugmalar.removeAllViews();
         t = togirla(t);
+        java.util.concurrent.Callable<String> ish = Hisobot.buyruq(getApplicationContext(), t, asl);
+        if (ish != null) {
+            holat = Holat.BUYRUQ;
+            new Thread(() -> {
+                String n;
+                try { n = ish.call(); } catch (Exception e) { n = "Bajarib bo'lmadi."; }
+                final String natija = n;
+                h.post(() -> { if (!isFinishing() && !isDestroyed()) gapir(natija, true, () -> tugadi(4000)); });
+            }).start();
+            return;
+        }
         if (videoBuyrugi(t)) return;
         if (ekranBuyrugi(t)) return;
         boolean sms = t.matches(".*\\b(sms|esemes|smsni|xabar|xat)\\b.*");

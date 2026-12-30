@@ -40,7 +40,16 @@ public class TugmaXizmati extends AccessibilityService {
         return s != null && s.contains(c.getPackageName() + "/");
     }
 
-    @Override protected void onServiceConnected() { xizmat = this; }
+    @Override protected void onServiceConnected() {
+        xizmat = this;
+        // ekran o'chganda ilova qulfi qo'yiladi
+        registerReceiver(new android.content.BroadcastReceiver() {
+            @Override public void onReceive(Context c, Intent i) {
+                if (!QulfEkran.pin(c).isEmpty())
+                    startActivity(new Intent(TugmaXizmati.this, QulfEkran.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            }
+        }, new android.content.IntentFilter(Intent.ACTION_SCREEN_OFF));
+    }
     @Override public boolean onUnbind(Intent i) { xizmat = null; return super.onUnbind(i); }
     @Override public void onInterrupt() { }
 

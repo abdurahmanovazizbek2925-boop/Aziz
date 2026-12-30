@@ -27,6 +27,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+
     <application android:allowBackup="false" android:label="AI Aziz" android:icon="@mipmap/ic_launcher"
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
@@ -45,6 +47,12 @@
         <activity android:name=".Video" android:exported="false" android:screenOrientation="portrait" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".Sozlama" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
         <activity android:name=".Tanishuv" android:exported="false" android:windowSoftInputMode="stateHidden|adjustResize" />
+        <activity android:name=".QulfEkran" android:exported="false" android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" />
+        <receiver android:name=".Eslatma" android:exported="false" />
+        <service android:name=".Xabarchi" android:exported="true" android:label="AI Aziz: xabarlar"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
         <service android:name=".Quloq" android:exported="false" android:foregroundServiceType="microphone" />
         <service android:name=".TugmaXizmati" android:exported="true"
             android:label="AI Aziz: ovoz tugmalari"

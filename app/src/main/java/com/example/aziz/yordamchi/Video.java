@@ -107,8 +107,20 @@ public class Video extends Oyna {
         chiz.setChecked(anime);
         boshqa.setVisibility(anime ? android.view.View.GONE : android.view.View.VISIBLE);
         tanlov("⏱ Video uzunligi", new String[]{"Avto", "15 s", "30 s", "60 s"}, i -> soniya = new int[]{0, 15, 30, 60}[i]);
-        tanlov("🗣 Ovoz", new String[]{"Ayol", "Erkak", "Telefon", "Ovozsiz"}, i -> ovozTuri = i);
+        tanlov("🗣 Ovoz", new String[]{"Tabiiy", "Telefon", "Ovozsiz"}, i -> ovozTuri = i == 0 ? 0 : i + 1);
+        Suhbat.ilova = getApplicationContext();
         tugma(ich, "✨ Yasash", this::boshla);
+        final Button yasaTugma = (Button) ich.getChildAt(ich.getChildCount() - 1);
+        yasaTugma.post(new Runnable() {
+            @Override public void run() {
+                if (isDestroyed()) return;
+                long q = (Ovoz.sozlama(Video.this).getLong("limit_gacha", 0) - System.currentTimeMillis()) / 1000;
+                yasaTugma.setEnabled(q <= 0);
+                yasaTugma.setAlpha(q <= 0 ? 1f : 0.5f);
+                yasaTugma.setText(q <= 0 ? "✨ Yasash" : "⏳ Limit: " + q / 86400 + " kun " + q / 3600 % 24 + " soat " + q / 60 % 60 + " min " + q % 60 + " s");
+                yasaTugma.postDelayed(this, 1000);
+            }
+        });
         ulash = tugma(ich, "📤 Instagramga ulashish", () -> Tahlil.ulash(this, tayyor));
         ulash.setEnabled(false);
         ulash.setAlpha(0.4f);

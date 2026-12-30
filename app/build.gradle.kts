@@ -9,13 +9,14 @@ android {
         applicationId = "com.example.aziz.yordamchi2"
         minSdk = 24
         targetSdk = 35
-        versionCode = 14
+        versionCode = 15
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         versionName = "1.0"
     }
 }
 
 dependencies {
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")

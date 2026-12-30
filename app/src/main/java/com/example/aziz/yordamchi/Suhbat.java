@@ -85,6 +85,28 @@ final class Suhbat {
         }
     }
 
+    static android.content.Context ilova;
+
+    /** limit ochiladigan vaqtni eslab qoladi: kunlik bo'lsa Toshkent vaqti bilan yangilanishgacha */
+    private static void limit(HttpURLConnection u) {
+        String s = "";
+        try (java.util.Scanner k = new java.util.Scanner(u.getErrorStream(), "UTF-8").useDelimiter("\\A")) { if (k.hasNext()) s = k.next(); }
+        catch (Exception ignored) { }
+        long t;
+        if (s.contains("PerDay")) {   // Google kunlik limitni AQSh Tinch okeani vaqti bilan yarim tunda yangilaydi
+            java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("America/Los_Angeles"));
+            c.add(java.util.Calendar.DATE, 1);
+            c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+            c.set(java.util.Calendar.MINUTE, 0);
+            c.set(java.util.Calendar.SECOND, 0);
+            t = c.getTimeInMillis();
+        } else {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"retryDelay\"\\s*:\\s*\"(\\d+)").matcher(s);
+            t = System.currentTimeMillis() + (m.find() ? Long.parseLong(m.group(1)) : 60) * 1000;
+        }
+        if (ilova != null) Ovoz.sozlama(ilova).edit().putLong("limit_gacha", t).apply();
+    }
+
     /** asosiy modelning limiti tugagan bo'lsa (429), limiti kattaroq yengil model ishlatiladi */
     private static HttpURLConnection yubor(String kalit, JSONObject tana, int ulanish, int kutish) throws Exception {
         HttpURLConnection u = null;
@@ -100,6 +122,7 @@ final class Suhbat {
             u.getOutputStream().write(tana.toString().getBytes("UTF-8"));
             if (u.getResponseCode() != 429) break;
         }
+        if (u.getResponseCode() == 429) limit(u);
         return u;
     }
 
