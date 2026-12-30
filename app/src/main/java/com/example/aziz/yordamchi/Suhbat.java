@@ -30,15 +30,7 @@ final class Suhbat {
                     .put("system_instruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", QOIDA + " " + uslub))))
                     .put("contents", c)
                     .put("generationConfig", new JSONObject().put("responseMimeType", "application/json"));
-            HttpURLConnection u = (HttpURLConnection) new URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection();
-            u.setRequestMethod("POST");
-            u.setConnectTimeout(4000);
-            u.setReadTimeout(7000);
-            u.setDoOutput(true);
-            u.setRequestProperty("Content-Type", "application/json");
-            u.setRequestProperty("x-goog-api-key", kalit);
-            u.getOutputStream().write(tana.toString().getBytes("UTF-8"));
+            HttpURLConnection u = yubor(kalit, tana, 4000, 7000);
             int kod = u.getResponseCode();
             if (kod != 200) return new JSONObject().put("xato", kod == 429 ? "Gemini limiti tugadi, birozdan keyin ayting."
                     : kod == 400 || kod == 403 ? "Gemini kaliti noto'g'ri." : "Gemini xatosi: " + kod);
@@ -72,15 +64,7 @@ final class Suhbat {
             JSONObject tana = new JSONObject()
                     .put("system_instruction", new JSONObject().put("parts", new JSONArray().put(new JSONObject().put("text", "O'zbekcha javob ber. " + qoida))))
                     .put("contents", c);
-            HttpURLConnection u = (HttpURLConnection) new URL(
-                    "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent").openConnection();
-            u.setRequestMethod("POST");
-            u.setConnectTimeout(8000);
-            u.setReadTimeout(rasmlar == null ? 20000 : 60000);
-            u.setDoOutput(true);
-            u.setRequestProperty("Content-Type", "application/json");
-            u.setRequestProperty("x-goog-api-key", kalit);
-            u.getOutputStream().write(tana.toString().getBytes("UTF-8"));
+            HttpURLConnection u = yubor(kalit, tana, 8000, rasmlar == null ? 20000 : 60000);
             int kod = u.getResponseCode();
             if (kod != 200) return kod == 429 ? "Gemini limiti tugadi, birozdan keyin urining."
                     : kod == 400 || kod == 403 ? "Gemini kaliti noto'g'ri." : "Gemini xatosi: " + kod;
@@ -99,6 +83,24 @@ final class Suhbat {
         } catch (Exception e) {
             return "Internet bilan muammo.";
         }
+    }
+
+    /** asosiy modelning limiti tugagan bo'lsa (429), limiti kattaroq yengil model ishlatiladi */
+    private static HttpURLConnection yubor(String kalit, JSONObject tana, int ulanish, int kutish) throws Exception {
+        HttpURLConnection u = null;
+        for (String model : new String[]{"gemini-flash-latest", "gemini-flash-lite-latest"}) {
+            u = (HttpURLConnection) new URL(
+                    "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent").openConnection();
+            u.setRequestMethod("POST");
+            u.setConnectTimeout(ulanish);
+            u.setReadTimeout(kutish);
+            u.setDoOutput(true);
+            u.setRequestProperty("Content-Type", "application/json");
+            u.setRequestProperty("x-goog-api-key", kalit);
+            u.getOutputStream().write(tana.toString().getBytes("UTF-8"));
+            if (u.getResponseCode() != 429) break;
+        }
+        return u;
     }
 
     private static JSONObject xabar(String kim, String matn) throws Exception {

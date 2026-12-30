@@ -130,8 +130,11 @@ final class Ovoz {
         return ok[0] && f.length() > 1000 ? f : null;
     }
 
+    private static long ovozTanaffus;
+
     private static File geminiOvoz(Context c, String matn, String nom, boolean erkak) {
         SharedPreferences s = sozlama(c);
+        if (System.currentTimeMillis() < ovozTanaffus) return null;   // limit tugagan: telefon ovozi
         try {
             JSONObject tana = new JSONObject()
                     .put("model", "gemini-3.8-flash-lite-tts")
@@ -147,6 +150,7 @@ final class Ovoz {
             u.setRequestProperty("Content-Type", "application/json");
             u.setRequestProperty("x-goog-api-key", s.getString("kalit", ""));
             u.getOutputStream().write(tana.toString().getBytes("UTF-8"));
+            if (u.getResponseCode() == 429) ovozTanaffus = System.currentTimeMillis() + 3600_000;
             if (u.getResponseCode() != 200) return null;
             ByteArrayOutputStream o = new ByteArrayOutputStream();
             InputStream in = u.getInputStream();
