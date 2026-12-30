@@ -283,7 +283,7 @@ public class Video extends Oyna {
         java.net.HttpURLConnection u = (java.net.HttpURLConnection) new java.net.URL(manzil).openConnection();
         u.setConnectTimeout(6000);
         u.setReadTimeout(15000);
-        u.setRequestProperty("User-Agent", "AIAziz/1.0 (Android)");
+        u.setRequestProperty("User-Agent", "AIAziz/1.0 (https://github.com/abdurahmanovazizbek2925-boop/Aziz)");
         return u;
     }
 
@@ -299,30 +299,60 @@ public class Video extends Oyna {
         }
     }
 
-    /** ochiq litsenziyali (CC0) rasm: Openverse; topilmasa null */
+    /** ochiq litsenziyali (CC0 / jamoat mulki) rasm: avval Openverse, bo'lmasa Wikimedia; topilmasa null */
     private Uri internetRasm(String soz, int n) {
+        Uri u = saqlaRasm(openverse(soz), soz, n);
+        return u != null ? u : saqlaRasm(wikimedia(soz), soz, n);
+    }
+
+    private List<String> openverse(String soz) {
+        List<String> l = new ArrayList<>();
         try {
             org.json.JSONArray a = new org.json.JSONObject(new String(oqi(
                     "https://api.openverse.org/v1/images/?license=cc0,pdm&mature=false&page_size=5&q="
                             + Uri.encode(soz)), "UTF-8")).getJSONArray("results");
-            for (int k = 0; k < a.length(); k++) {
-                int i = (k + n) % a.length();
-                for (String maydon : new String[]{"url", "thumbnail"}) {
-                    try {
-                        byte[] b = oqi(a.getJSONObject(i).getString(maydon));
-                        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
-                        o.inJustDecodeBounds = true;
-                        android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
-                        if (o.outWidth < 300) continue;
-                        File f = new File(getCacheDir(), "net" + n + ".jpg");
-                        try (FileOutputStream w = new FileOutputStream(f)) { w.write(b); }
-                        android.util.Log.i("Video", "rasm topildi " + soz);
-                        return Uri.fromFile(f);
-                    } catch (Exception ignored) { }
-                }
+            for (int i = 0; i < a.length(); i++) l.add(a.getJSONObject(i).getString("url"));
+        } catch (Exception e) {
+            android.util.Log.e("Video", "rasm openverse " + soz + " " + e);
+        }
+        return l;
+    }
+
+    private List<String> wikimedia(String soz) {
+        List<String> l = new ArrayList<>();
+        try {
+            org.json.JSONObject s = new org.json.JSONObject(new String(oqi(
+                    "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6"
+                            + "&gsrlimit=30&prop=imageinfo&iiprop=url%7Cmime%7Cextmetadata&iiurlwidth=1280&gsrsearch="
+                            + Uri.encode(soz + " filetype:bitmap")), "UTF-8"))
+                    .getJSONObject("query").getJSONObject("pages");
+            for (java.util.Iterator<String> it = s.keys(); it.hasNext(); ) {
+                org.json.JSONObject i = s.getJSONObject(it.next()).getJSONArray("imageinfo").getJSONObject(0);
+                org.json.JSONObject m = i.optJSONObject("extmetadata");
+                org.json.JSONObject lic = m == null ? null : m.optJSONObject("LicenseShortName");
+                String t = lic == null ? "" : lic.optString("value").toLowerCase();
+                if ((t.contains("cc0") || t.contains("public domain")) && "image/jpeg".equals(i.optString("mime")))
+                    l.add(i.optString("thumburl", i.optString("url")));
             }
         } catch (Exception e) {
-            android.util.Log.e("Video", "rasm qidirish " + soz + " " + e);
+            android.util.Log.e("Video", "rasm wikimedia " + soz + " " + e);
+        }
+        return l;
+    }
+
+    private Uri saqlaRasm(List<String> l, String soz, int n) {
+        for (int k = 0; k < l.size() && k < 6; k++) {
+            try {
+                byte[] b = oqi(l.get((k + n) % l.size()));
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                if (o.outWidth < 300) continue;
+                File f = new File(getCacheDir(), "net" + n + ".jpg");
+                try (FileOutputStream w = new FileOutputStream(f)) { w.write(b); }
+                android.util.Log.i("Video", "rasm topildi " + soz);
+                return Uri.fromFile(f);
+            } catch (Exception ignored) { }
         }
         return null;
     }
