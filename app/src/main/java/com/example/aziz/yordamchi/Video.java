@@ -486,9 +486,9 @@ public class Video extends Oyna {
             holatga("Anime rasm chizilyapti " + (i + 1) + "/" + sahna.size() + "… (1-3 daqiqadan)");
             String tavsif = "anime illustration, highly detailed background, bright cinematic colors. " + sahna.get(i);
             Uri r = null;
+            String manzil = "https://image.pollinations.ai/prompt/" + Uri.encode(tavsif + ", no text")
+                    + "?width=576&height=1024&nologo=true&seed=" + urug;
             if (radEtdi < 2) {
-                String manzil = "https://image.pollinations.ai/prompt/" + Uri.encode(tavsif + ", no text")
-                        + "?width=576&height=1024&nologo=true&seed=" + urug;
                 long kut = 16000 - (System.currentTimeMillis() - oxirgi);
                 if (kut > 0) Thread.sleep(kut);
                 r = chizilgan(manzil, i);
@@ -499,6 +499,12 @@ public class Video extends Oyna {
             if (r == null && xato < 2) {
                 r = horde(tavsif, urug, i);
                 xato = r == null ? xato + 1 : 0;
+            }
+            if (r == null) {   // oxirgi urinish: xizmat ko'pincha birozdan keyin yana qabul qiladi
+                Thread.sleep(30000);
+                r = chizilgan(manzil, i);
+                oxirgi = System.currentTimeMillis();
+                if (r != null) radEtdi = 0;
             }
             if (r == null) eslatma = "\nBa'zi rasmlar chizilmadi: rasm xizmati band, keyinroq urining." + eslatma;
             manba.add(r != null ? r : kadr(i));
