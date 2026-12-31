@@ -9,7 +9,7 @@ class Oyin {
     /** ko'cha bo'ylab yuruvchi */
     static class Yuruvchi {
         float x, z, a;
-        int yol, nuq, yon = 1;  // nuq -> keyingi nuqtaga ketyapti
+        int yol, nuq = 1, yon = 1;  // nuq -> keyingi nuqtaga ketyapti
         float masofa;
     }
     static class Mashina extends Yuruvchi {
@@ -92,7 +92,8 @@ class Oyin {
 
     /** o'yinchi atrofidagi tasodifiy ko'chaga qo'yadi */
     private void joylashtir(Yuruvchi y, int turi, float radius) {
-        for (int urinish = 0; urinish < 80; urinish++) {
+        for (int urinish = 0; urinish < 4000; urinish++) {
+            if (urinish % 500 == 499) radius *= 1.6f;       // yaqinda ko'cha topilmasa kengaytiramiz
             int i = r.nextInt(d.yollar.size());
             Dunyo.Yol l = d.yollar.get(i);
             if (l.k > turi || l.p.length < 4) continue;
