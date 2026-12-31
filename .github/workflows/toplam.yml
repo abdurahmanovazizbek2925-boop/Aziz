@@ -1,0 +1,66 @@
+name: Toplam
+on:
+  push:
+    branches: [toplam]
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  ovoz:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.r.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        run: echo "v=$(python3 hikoya.py)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q edge-tts numpy && python ovoz.py
+      - uses: actions/upload-artifact@v4
+        with: {name: ovoz, path: ovozlar}
+      - run: gh release view hikoyalar || gh release create hikoyalar --title "Yangi hikoyalar" --notes "" --target ${{ github.sha }}
+  kadr:
+    needs: ovoz
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        id: ${{ fromJSON(needs.ovoz.outputs.v) }}
+        q: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: ovoz, path: ovozlar}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgl1 libxkbcommon0 && pip install -q bpy==5.3.1 numpy
+      - run: python r.py ${{ matrix.id }} ${{ matrix.q }} 4 > log.txt || (tail -40 log.txt; exit 1)
+      - uses: actions/upload-artifact@v4
+        with: {name: "k-${{ matrix.id }}-${{ matrix.q }}", path: kadr, retention-days: 1}
+  video:
+    needs: [ovoz, kadr]
+    if: always() && needs.ovoz.result == 'success'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        id: ${{ fromJSON(needs.ovoz.outputs.v) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: ovoz, path: ovozlar}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "k-${{ matrix.id }}-*", path: kadr, merge-multiple: true}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q pillow numpy && python f.py ${{ matrix.id }}
+      - run: gh release upload hikoyalar ${{ matrix.id }}.mp4 --clobber
+  yashir:
+    needs: video
+    if: needs.video.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Eski videolarni yashirish (qoralama qilinadi, o'chirilmaydi)
+        run: gh release edit videolar --draft=true --repo ${{ github.repository }}

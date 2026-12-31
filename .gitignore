@@ -1,7 +1,7 @@
 kadr/
+ovozlar/
 *.wav
 *.mp3
 *.mp4
-vaqt.json
 log.txt
 __pycache__/
