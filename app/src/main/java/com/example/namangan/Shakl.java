@@ -96,7 +96,7 @@ class Shakl {
           + "  rang=vec3(0.10,0.15,0.24); if(t>0.58 && uKech>0.5){ rang=mix(vec3(1.0,0.72,0.34),vec3(0.75,0.9,1.0),step(0.9,t)); yonuq=0.85; } } }"
           + "vec3 L=normalize(vec3(0.45,0.55,0.3)); float d=max(dot(n,L),0.0);"
           + "float ao = (yol||yer) ? 1.0 : mix(0.55,1.0,clamp(abs(vW.y)/2.2,0.0,1.0));"   // pastki qismlar to'qroq
-          + "vec3 yorug=uOsmon*(0.22+0.22*n.y)+vec3(0.30)+vec3(1.0,0.82,0.66)*d*0.6;"
+          + "vec3 yorug=uOsmon*(0.22+0.22*n.y)+vec3(0.42)+vec3(1.0,0.82,0.66)*d*0.55;"
           + "vec3 c=rang*yorug*uNur*ao;"
           + "float fr=pow(1.0-max(dot(n,v),0.0),3.0); float s=max(dot(n,normalize(L+v)),0.0);"
           + "if(vC.a<-0.75){ vec3 q=reflect(-v,n); vec3 aks=mix(uTuman,uOsmon,clamp(q.y*1.5,0.0,1.0));"

@@ -428,6 +428,25 @@ class Oyin {
             m.z = j[1] + (float) (Math.cos(a) * f + Math.sin(a) * o);
             m.a = a + 3.6f;
         }
+        if (n == 2) {                                        // haydash kadri: katta ko'cha
+            Dunyo.Yol eng = null;
+            int ei = 0, ev = 0;
+            float m = 1e12f;
+            for (int i = 0; i < d.yollar.size(); i++) {
+                Dunyo.Yol l = d.yollar.get(i);
+                for (int q = 0; l.k == 0 && q + 3 < l.p.length; q += 2) {
+                    float uz = (float) Math.hypot(l.p[q + 2] - l.p[q], l.p[q + 3] - l.p[q + 1]);
+                    float s = (float) Math.hypot(l.p[q] - uy[0], l.p[q + 1] - uy[1]) - uz * 3;
+                    if (s < m) { m = s; eng = l; ei = i; ev = q; }
+                }
+            }
+            if (eng != null) {
+                a = (float) Math.atan2(eng.p[ev + 2] - eng.p[ev], eng.p[ev + 3] - eng.p[ev + 1]);
+                mingan.x = men.x = eng.p[ev] - (float) Math.cos(a) * 3.4f;
+                mingan.z = men.z = eng.p[ev + 1] + (float) Math.sin(a) * 3.4f;
+                mingan.a = men.a = kam = a;
+            }
+        }
         if (n == 3) { kech = false; yomgir = false; }
         if (n == 5) { xona = 2; men.x = 0; men.z = -5; kam = men.a = 0; }
     }

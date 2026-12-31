@@ -243,7 +243,7 @@ class Boshqaruv extends View {
             if (o.mingan != null) {
                 doira(c, signalJoy(), o.signal ? 0xDDFFD428 : 0x77000000, "BIP", .6f);
                 doira(c, nitroJoy(), o.nitro ? 0xDD35D0FF : 0x991E73D8, "NITRO", .42f);
-                spidometr(c, w * .5f, h * .80f, h * .14f);
+                spidometr(c, w * .34f, h * .82f, h * .11f);
             }
             doira(c, obHavoJoy(), 0x77000000, o.yomgir ? "☂" : "☀", .9f);
             kichikXarita(c, w - h * .23f, h * .23f, h * .19f);

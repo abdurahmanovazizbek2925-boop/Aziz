@@ -70,7 +70,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
                 float en = y.k == 0 ? 14 : y.k == 1 ? 7 : 2.4f;
                 if (y.k == 2) { kesma(b.yon, x0, z0, x1, z1, en, 0, c(.55f,.50f,.45f), -.3f); continue; }
                 kesma(b.yon, x0, z0, x1, z1, en + 5, 0, c(.48f,.47f,.46f), -.3f);
-                kesma(b.asfalt, x0, z0, x1, z1, en, 0, c(.15f,.15f,.18f), -.5f);
+                kesma(b.asfalt, x0, z0, x1, z1, en, 0, c(.24f,.24f,.28f), -.5f);
                 float u = (float) Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / u, dz = (z1 - z0) / u;
                 if (y.k == 0)
                     for (float s = 2; s + 3 < u; s += 8) kesma(b.chiziq, x0 + dx * s, z0 + dz * s, x0 + dx * (s + 3), z0 + dz * (s + 3), .28f, 0, c(.85f,.84f,.72f), 0);
@@ -475,13 +475,19 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         boolean ich = o.xona >= 0;
         float s = (float) Math.sin(o.kam), cs = (float) Math.cos(o.kam);
         float px = o.men.x, pz = o.men.z;
-        float masofa = o.mingan != null ? 7.5f : ich ? 8 : 5;
-        float kx = px - s * masofa, kz = pz - cs * masofa, ky = o.mingan != null ? 3.1f : ich ? 5.5f : 3.0f;
+        float masofa = o.mingan != null ? 8.5f : ich ? 8 : 5.5f;
+        float kx = px - s * masofa, kz = pz - cs * masofa, ky = o.mingan != null ? 3.8f : ich ? 5.5f : 3.2f;
         float qx = px + s * 4, qy = 1.3f, qz = pz + cs * 4;
         if (ich) { kx = Math.max(-11.5f, Math.min(11.5f, kx)); kz = Math.max(-11.5f, Math.min(11.5f, kz)); }
         else if (o.uchish <= 0) {                        // kamera bino ichiga kirmasin
-            float[] p = {kx, kz};
-            if (o.d.devorToqnash(p, 1)) { kx = p[0]; kz = p[1]; ky += 1.2f; }
+            float bor = 1;                               // devor bo'lsa kamera yaqinlashadi va ko'tariladi
+            for (float q = .08f; q <= 1.001f; q += .08f) {
+                float[] p = {px - s * masofa * q, pz - cs * masofa * q};
+                if (o.d.devorToqnash(p, .8f)) { bor = Math.max(.08f, q - .12f); break; }
+            }
+            kx = px - s * masofa * bor;
+            kz = pz - cs * masofa * bor;
+            ky += (1 - bor) * 3.5f;
         }
         float[] park = o.d.markaz[7];
         float charxX = park[0] + 6, charxZ = park[1] + 18;
@@ -493,8 +499,8 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         Matrix.setLookAtM(view, 0, kx, ky, kz, qx, qy, qz, 0, 1, 0);
         Matrix.multiplyMM(pv, 0, proj, 0, view, 0);
         boolean kech = o.kech, yomgir = o.yomgir && !ich;
-        float[] past = kech ? (yomgir ? c(.17f,.17f,.27f) : c(.55f,.36f,.40f)) : (yomgir ? c(.62f,.67f,.75f) : c(.75f,.87f,.98f));
-        float[] tepa = kech ? c(.02f,.04f,.11f) : (yomgir ? c(.38f,.44f,.55f) : c(.22f,.50f,.92f));
+        float[] past = kech ? (yomgir ? c(.30f,.27f,.42f) : c(.70f,.46f,.46f)) : (yomgir ? c(.62f,.67f,.75f) : c(.75f,.87f,.98f));
+        float[] tepa = kech ? c(.07f,.10f,.25f) : (yomgir ? c(.38f,.44f,.55f) : c(.22f,.50f,.92f));
         float nam = ich ? 0 : yomgir ? 1 : .12f;
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo);
@@ -521,7 +527,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         GLES20.glUseProgram(prog);
         GLES20.glUniform3f(uTuman, past[0], past[1], past[2]);
         GLES20.glUniform3f(uOsmon, tepa[0], tepa[1], tepa[2]);
-        GLES20.glUniform1f(uNur, ich ? 1.05f : kech ? .62f : 1.05f);
+        GLES20.glUniform1f(uNur, ich ? 1.05f : kech ? .92f : 1.18f);
         GLES20.glUniform1f(uNam, nam);
         GLES20.glUniform1f(uChaq, 0);
         GLES20.glUniform3f(uKoz, kx, ky, kz);
