@@ -1,29 +1,39 @@
-import re, sys, json, subprocess, numpy as np, scipy.io.wavfile, torch
-from transformers import VitsModel, AutoTokenizer
-from hikoyalar import V
-def kir(s):
-    s = re.sub("[‘’ʻʼ]", "'", s.lower())
-    for a, b in (("o'", "ў"), ("g'", "ғ"), ("sh", "ш"), ("ch", "ч"), ("yo", "ё"), ("yu", "ю"), ("ya", "я"), ("ye", "е")): s = s.replace(a, b)
-    s = re.sub(r"(?<![a-zа-яўғ])e", "э", s).replace("'", "ъ")
-    s = s.translate(str.maketrans("abdefghijklmnopqrstuvxyz", "абдэфгҳижклмнопқрстувхйз"))
-    return re.sub(r"(?<=[а-яўғқҳ])э", "е", s)
-# ovoz balandligi: ota past, ona va bolalar baland, ajdar juda past
-P = dict(h=1.0, d=.84, o=1.24, b=1.16, q=1.34, a=.72, y=.8, m=1.1, n=1.06, x=.92, u=.88, v=.9, c=1.12, k=1.28, z=.76)
-m = VitsModel.from_pretrained("facebook/mms-tts-uzb-script_cyrillic").eval()
-tk = AutoTokenizer.from_pretrained("facebook/mms-tts-uzb-script_cyrillic")
-R = m.config.sampling_rate
-INTRO = 2.0
-nom, qism, joy, cta, satr = V[sys.argv[1]]
-q = [np.zeros(int(R*INTRO), 'float32')]; t = 0.0; T = []
-torch.manual_seed(7)
-for kim, act, matn in satr:
-    with torch.no_grad(): w = m(**tk(kir(matn), return_tensors='pt')).waveform[0].numpy()
-    k = P[kim]
-    if k != 1:
-        w = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-f', 'f32le', '-ar', str(R), '-ac', '1', '-i', '-',
-            '-af', f'asetrate={int(R*k)},aresample={R},atempo={1/k:.4f}', '-f', 'f32le', '-'], input=w.tobytes(), capture_output=True, check=True).stdout, 'f4')
-    T.append((t, len(w)/R)); gap = np.zeros(int(R*.35), 'float32'); q += [w.astype('float32'), gap]; t += (len(w)+len(gap))/R
-q.append(np.zeros(int(R*1.5), 'float32'))
-scipy.io.wavfile.write('ovoz.wav', R, np.concatenate(q))
-json.dump({'satr': T, 'sek': INTRO + t + 1.5, 'intro': INTRO}, open('vaqt.json', 'w'))
-print(sys.argv[1], INTRO + t + 1.5)
+import asyncio, json, subprocess, wave, numpy as np, edge_tts
+from matn import S
+R, FPS = 44100, 24
+# Madina - ayol ovozi, Sardor - erkak ovozi; bolalar uchun ohang ko'tariladi
+OVOZ = dict(h='Sardor', o='Madina', d='Sardor', q='Madina', b='Madina', x='Madina')
+
+async def bitta(i, kim, tez, ohang, matn):
+    c = edge_tts.Communicate(matn, 'uz-UZ-%sNeural' % OVOZ[kim], rate=tez, pitch=ohang, boundary='WordBoundary')
+    soz = []
+    with open('g%d.mp3' % i, 'wb') as f:
+        async for x in c.stream():
+            if x['type'] == 'audio': f.write(x['data'])
+            elif x['type'] == 'WordBoundary': soz.append((x['offset']/1e7, x['duration']/1e7, x['text']))
+    return soz
+
+async def main():
+    q, T, t = [], [], 0.0
+    def jim(s):
+        nonlocal t
+        q.append(np.zeros(int(R*s), 'float32')); t += len(q[-1])/R
+    jim(.5)
+    for i, (kim, tez, ohang, matn, _) in enumerate(S):
+        soz = await bitta(i, kim, tez, ohang, matn)
+        af = 'aecho=0.8:0.7:90|180:0.45|0.3' if kim == 'x' else 'anull'
+        w = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', 'g%d.mp3' % i, '-af', af, '-f', 'f32le', '-ac', '1', '-ar', str(R), '-'],
+                                         capture_output=True, check=True).stdout, 'f4')
+        T.append({'s': t, 'd': len(w)/R, 'soz': [(t+a, d, s) for a, d, s in soz]})
+        q.append(w); t += len(w)/R
+        jim(1.1 if i in (0, 4, 6) else .35)
+    jim(1.6)
+    v = np.concatenate(q)
+    hop = R//FPS
+    amp = np.array([np.sqrt(np.mean(v[i:i+hop]**2)) if len(v[i:i+hop]) else 0 for i in range(0, len(v), hop)])
+    amp = np.clip(amp/(np.percentile(amp, 95)+1e-6), 0, 1)
+    json.dump({'satr': T, 'sek': len(v)/R, 'amp': [round(float(a), 3) for a in amp]}, open('vaqt.json', 'w'))
+    with wave.open('ovoz.wav', 'wb') as f:
+        f.setnchannels(1); f.setsampwidth(2); f.setframerate(R); f.writeframes((np.clip(v, -1, 1)*32767).astype('<i2').tobytes())
+    print('sek', len(v)/R)
+asyncio.run(main())

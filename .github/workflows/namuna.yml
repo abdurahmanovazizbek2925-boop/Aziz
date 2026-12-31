@@ -1,0 +1,50 @@
+name: Namuna
+on:
+  push:
+    branches: [kino2]
+permissions:
+  contents: write
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  ovoz:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q edge-tts numpy && python ovoz.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ovoz
+          path: |
+            ovoz.wav
+            vaqt.json
+  kadr:
+    needs: ovoz
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        q: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: ovoz}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libsm6 libgl1 libxkbcommon0 && pip install -q bpy==5.3.1 numpy
+      - run: python r.py $(( ${{ matrix.q }} * 2 )) 16 > log.txt || (tail -40 log.txt; exit 1)
+      - uses: actions/upload-artifact@v4
+        with: {name: "kadr-${{ matrix.q }}", path: kadr, retention-days: 1}
+  video:
+    needs: kadr
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: ovoz}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "kadr-*", path: kadr, merge-multiple: true}
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg && pip install -q pillow numpy && python f.py
+      - run: gh release view namuna || gh release create namuna --title "Yangi namuna" --notes "" --target ${{ github.sha }}
+      - run: gh release upload namuna namuna.mp4 --clobber

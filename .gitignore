@@ -1,5 +1,6 @@
 kadr/
 *.wav
+*.mp3
 *.mp4
 vaqt.json
 log.txt
