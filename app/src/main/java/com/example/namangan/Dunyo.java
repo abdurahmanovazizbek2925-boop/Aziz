@@ -1,14 +1,17 @@
 package com.example.namangan;
 
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Random;
+import java.util.HashMap;
 
-/** Shahar xaritasi: ko'chalar, mashhur joylar, uylar va ichki xonalar. */
+/** Namangan markazi: OpenStreetMap ko'chalari, binolari va joylari. (c) OpenStreetMap contributors */
 class Dunyo {
-    static final float CHEGARA = 196;
-    static final float[] KOCHA = {-160, -80, 0, 80, 160};
-
-    /** eshik yoki ish joyi */
+    static class Yol { int k; float[] p; }                       // k: 0 katta, 1 ko'cha, 2 yo'lak, 3 anhor
+    static class Bino { int tur, maxsus = -1; float h, cx, cz; float[] p; int[] tri; }
+    static class Yer { int tur; float[] p; int[] tri; }
+    static class Joy { String nomi; float x, z; }
     static class Nuqta {
         final float x, z;
         final String nomi;
@@ -16,31 +19,122 @@ class Dunyo {
         Nuqta(float x, float z, String nomi, int amal) { this.x = x; this.z = z; this.nomi = nomi; this.amal = amal; }
     }
 
-    // amal kodlari: 0..6 binoga kirish, keyingilari ichkarida yoki tashqarida
+    static final float CHEGARA = 1220;
     static final int CHIQ = 10, UXLA = 11, KIYIM = 12, OLMA_OL = 13, OSH = 14, OVQAT = 15, YETKAZ = 16, OLMA_SOT = 17,
-            TARIX = 18, MASHINA_OL = 19, POYGA = 20, SAVOL = 21, TOZALA = 22, NON = 23, CHARXPALAK = 24, FAVVORA = 25, SAMOLYOT = 26;
+            TARIX = 18, MASHINA_OL = 19, POYGA = 20, SAVOL = 21, TOZALA = 22, NON = 23, CHARXPALAK = 24, FAVVORA = 25;
     static final String[] XONA = {"UYINGIZ", "CHORSU BOZORI", "CHOYXONA", "MULLA QIRG'IZ MADRASASI", "AVTOSALON", "UNIVERSITET", "HOKIMIYAT"};
+    static final String[] JOY = {"Uyingiz", "Chorsu bozori", "Choyxona", "Mulla Qirg'iz madrasasi", "Avtosalon", "Universitet",
+            "Hokimiyat", "Bobur bog'i", "Xo'ja Amin maqbarasi", "Navoiy teatri"};
+    private static final float[][] TAXMIN = {{0, 0}, {-847, 24}, {-120, 40}, {-930, 172}, {-300, 250}, {-55, 366}, {-268, -36},
+            {-155, -473}, {-1208, -207}, {-536, -34}};
+    final float[][] markaz = new float[JOY.length][];             // ko'chadagi eshik nuqtalari
 
-    // mashhur joylar: nomi, blok markazi
-    static final String[] JOY = {"Uyingiz", "Chorsu bozori", "Choyxona", "Mulla Qirg'iz madrasasi", "Avtosalon", "Universitet", "Hokimiyat",
-            "Bobur bog'i", "Afsonalar vodiysi", "Aeroport"};
-    static final float[][] MARKAZ = {{-120, -120}, {-40, 40}, {40, -40}, {-40, -40}, {120, -120}, {-120, 40}, {40, 40},
-            {-40, 120}, {120, 120}, {120, -40}};
-
-    final ArrayList<float[]> devor = new ArrayList<>();          // {x0,z0,x1,z1} shahar
-    final ArrayList<float[]>[] ichki = new ArrayList[7];
+    final ArrayList<Yol> yollar = new ArrayList<>();
+    final ArrayList<Bino> binolar = new ArrayList<>();
+    final ArrayList<Yer> yerlar = new ArrayList<>();
+    final ArrayList<Joy> joylar = new ArrayList<>();
+    final HashMap<Long, ArrayList<int[]>> tugun = new HashMap<>();   // chorraha -> {yo'l, nuqta}
+    private final HashMap<Long, ArrayList<float[]>> devorlar = new HashMap<>();
     final ArrayList<Nuqta> tashqi = new ArrayList<>();
+    final ArrayList<float[]>[] ichki = new ArrayList[7];
     final ArrayList<Nuqta>[] ichNuqta = new ArrayList[7];
-    final ArrayList<float[]> uylar = new ArrayList<>();          // {x,z,eni,bo'yi,balandlik,tur,rang}
-    final ArrayList<float[]> daraxt = new ArrayList<>();         // {x,z,kattalik,tur}
 
-    Dunyo() {
-        Random r = new Random(5);
+    static long kalit(float x, float z) { return ((long) Math.round(x * 2) << 32) ^ (Math.round(z * 2) & 0xffffffffL); }
+    static long katak(int i, int j) { return ((long) i << 32) ^ (j & 0xffffffffL); }
+
+    private static float[] oqi(DataInputStream in, int n) throws IOException {
+        float[] p = new float[n * 2];
+        for (int i = 0; i < p.length; i++) p[i] = in.readFloat();
+        return p;
+    }
+
+    Dunyo(InputStream is) throws IOException {
+        DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(is));
+        for (int n = in.readInt(); n > 0; n--) {
+            Yol y = new Yol();
+            y.k = in.readByte();
+            y.p = oqi(in, in.readShort());
+            yollar.add(y);
+        }
+        for (int n = in.readInt(); n > 0; n--) {
+            Bino b = new Bino();
+            b.tur = in.readByte();
+            b.h = in.readFloat();
+            b.p = oqi(in, in.readByte());
+            b.tri = new int[in.readByte() * 3];
+            for (int i = 0; i < b.tri.length; i++) b.tri[i] = in.readByte();
+            for (int i = 0; i < b.p.length; i += 2) { b.cx += b.p[i]; b.cz += b.p[i + 1]; }
+            b.cx /= b.p.length / 2;
+            b.cz /= b.p.length / 2;
+            binolar.add(b);
+        }
+        for (int n = in.readInt(); n > 0; n--) {
+            Yer y = new Yer();
+            y.tur = in.readByte();
+            y.p = oqi(in, in.readShort());
+            y.tri = new int[in.readShort() * 3];
+            for (int i = 0; i < y.tri.length; i++) y.tri[i] = in.readShort();
+            yerlar.add(y);
+        }
+        for (int n = in.readInt(); n > 0; n--) {
+            byte[] b = new byte[in.readShort()];
+            in.readFully(b);
+            Joy j = new Joy();
+            j.nomi = new String(b, "UTF-8");
+            j.x = in.readFloat();
+            j.z = in.readFloat();
+            joylar.add(j);
+        }
+        for (int i = 0; i < yollar.size(); i++) {
+            Yol y = yollar.get(i);
+            if (y.k > 2) continue;
+            for (int v = 0; v < y.p.length / 2; v++) {
+                Long k = kalit(y.p[v * 2], y.p[v * 2 + 1]);
+                if (!tugun.containsKey(k)) tugun.put(k, new ArrayList<>());
+                tugun.get(k).add(new int[]{i, v});
+            }
+        }
+        for (Bino b : binolar)
+            for (int i = 0, n = b.p.length; i < n; i += 2) {
+                float[] s = {b.p[i], b.p[i + 1], b.p[(i + 2) % n], b.p[(i + 3) % n]};
+                for (int x = (int) Math.floor(Math.min(s[0], s[2]) / 20); x <= (int) Math.floor(Math.max(s[0], s[2]) / 20); x++)
+                    for (int z = (int) Math.floor(Math.min(s[1], s[3]) / 20); z <= (int) Math.floor(Math.max(s[1], s[3]) / 20); z++) {
+                        Long k = katak(x, z);
+                        if (!devorlar.containsKey(k)) devorlar.put(k, new ArrayList<>());
+                        devorlar.get(k).add(s);
+                    }
+            }
+        for (int i = 0; i < JOY.length; i++) {
+            markaz[i] = yolNuqtasi(TAXMIN[i][0], TAXMIN[i][1]);
+            Bino eng = null;
+            float m = 3600;
+            for (Bino b : binolar) {
+                float d = (b.cx - TAXMIN[i][0]) * (b.cx - TAXMIN[i][0]) + (b.cz - TAXMIN[i][1]) * (b.cz - TAXMIN[i][1]);
+                if (d < m && b.maxsus < 0) { m = d; eng = b; }
+            }
+            if (eng != null) { eng.maxsus = i; eng.h = Math.max(eng.h, 9); }
+        }
+        ichkariYasa();
+    }
+
+    /** eng yaqin ko'cha nuqtasi {x,z,yo'l,nuqta} */
+    float[] yolNuqtasi(float x, float z) {
+        float[] r = {x, z, 0, 0};
+        float m = Float.MAX_VALUE;
+        for (int i = 0; i < yollar.size(); i++) {
+            Yol y = yollar.get(i);
+            if (y.k > 1) continue;
+            for (int v = 0; v < y.p.length / 2; v++) {
+                float d = (y.p[v * 2] - x) * (y.p[v * 2] - x) + (y.p[v * 2 + 1] - z) * (y.p[v * 2 + 1] - z);
+                if (d < m) { m = d; r = new float[]{y.p[v * 2], y.p[v * 2 + 1], i, v}; }
+            }
+        }
+        return r;
+    }
+
+    private void ichkariYasa() {
         for (int i = 0; i < 7; i++) {
-            float cx = MARKAZ[i][0], cz = MARKAZ[i][1];
-            float eni = i == 1 ? 40 : i == 0 ? 16 : 30, boy = i == 0 ? 14 : 24;
-            quti(devor, cx, cz, eni, boy);
-            tashqi.add(new Nuqta(cx, cz - boy / 2 - 2, JOY[i], i));
+            tashqi.add(new Nuqta(markaz[i][0], markaz[i][1], JOY[i], i));
             ichki[i] = new ArrayList<>();
             ichNuqta[i] = new ArrayList<>();
             ichNuqta[i].add(new Nuqta(0, -10, "Tashqariga", CHIQ));
@@ -64,34 +158,8 @@ class Dunyo {
         nuqta(5, 0, 5, "Savol-javob (ish)", SAVOL);
         nuqta(6, 0, 5, "Shahar tozalash (ish)", TOZALA);
         quti(ichki[6], 0, 8, 6, 2);
-
-        tashqi.add(new Nuqta(120, 104, "Charxpalakda uchish", CHARXPALAK));
-        tashqi.add(new Nuqta(-40, 112, "Favvora", FAVVORA));
-        tashqi.add(new Nuqta(120, -52, "Samolyotda sayr", SAMOLYOT));
-        quti(devor, -40, 120, 12, 12);
-        quti(devor, 120, -30, 40, 8);
-
-        // qolgan bloklar: mahalla va ko'p qavatli uylar
-        for (int i = 0; i < 4; i++)
-            for (int j = 0; j < 4; j++) {
-                float cx = -120 + i * 80, cz = -120 + j * 80;
-                boolean band = false;
-                for (float[] m : MARKAZ) if (m[0] == cx && m[1] == cz) band = true;
-                for (float x = -26; x <= 26; x += 13) {
-                    daraxt.add(new float[]{cx + x, cz - 31, .7f, 0});
-                    daraxt.add(new float[]{cx + x, cz + 31, .7f, 0});
-                }
-                if (band) continue;
-                boolean baland = (i + j) % 3 == 0;
-                for (int a = -1; a <= 1; a += 2)
-                    for (int b = -1; b <= 1; b += 2) {
-                        float x = cx + a * 16, z = cz + b * 16;
-                        float e = baland ? 18 : 14 + r.nextInt(4), bo = baland ? 10 : 12 + r.nextInt(4);
-                        uylar.add(new float[]{x, z, e, bo, baland ? 14 + r.nextInt(14) : 4.5f, baland ? 1 : 0, r.nextInt(5)});
-                        quti(devor, x, z, e, bo);
-                    }
-                daraxt.add(new float[]{cx, cz, 1.3f, 1});
-            }
+        tashqi.add(new Nuqta(markaz[7][0], markaz[7][1], "Bobur bog'i: charxpalak", CHARXPALAK));
+        tashqi.add(new Nuqta(markaz[9][0], markaz[9][1], "Teatr oldida dam olish", FAVVORA));
     }
 
     private void nuqta(int xona, float x, float z, String nomi, int amal) { ichNuqta[xona].add(new Nuqta(x, z, nomi, amal)); }
@@ -100,17 +168,36 @@ class Dunyo {
         l.add(new float[]{x - eni / 2, z - boy / 2, x + eni / 2, z + boy / 2});
     }
 
-    /** radiusli jismni devorlardan chiqaradi; urilgan bo'lsa true */
-    static boolean toqnash(ArrayList<float[]> l, float[] p, float r) {
-        boolean urildi = false;
+    /** xona ichidagi mebellar */
+    static void toqnash(ArrayList<float[]> l, float[] p, float r) {
         for (float[] d : l) {
             float x0 = d[0] - r, z0 = d[1] - r, x1 = d[2] + r, z1 = d[3] + r;
             if (p[0] <= x0 || p[0] >= x1 || p[1] <= z0 || p[1] >= z1) continue;
             float a = p[0] - x0, b = x1 - p[0], c = p[1] - z0, e = z1 - p[1];
             float m = Math.min(Math.min(a, b), Math.min(c, e));
             if (m == a) p[0] = x0; else if (m == b) p[0] = x1; else if (m == c) p[1] = z0; else p[1] = z1;
-            urildi = true;
         }
+    }
+
+    /** ko'chadagi jismni bino devorlaridan itaradi */
+    boolean devorToqnash(float[] p, float r) {
+        boolean urildi = false;
+        int ci = (int) Math.floor(p[0] / 20), cj = (int) Math.floor(p[1] / 20);
+        for (int i = ci - 1; i <= ci + 1; i++)
+            for (int j = cj - 1; j <= cj + 1; j++) {
+                ArrayList<float[]> l = devorlar.get(katak(i, j));
+                if (l == null) continue;
+                for (float[] s : l) {
+                    float ax = s[2] - s[0], az = s[3] - s[1], u = ax * ax + az * az;
+                    float t = u < 1e-4f ? 0 : Math.max(0, Math.min(1, ((p[0] - s[0]) * ax + (p[1] - s[1]) * az) / u));
+                    float dx = p[0] - s[0] - ax * t, dz = p[1] - s[1] - az * t, d = (float) Math.hypot(dx, dz);
+                    if (d < r && d > 1e-3f) {
+                        p[0] += dx / d * (r - d);
+                        p[1] += dz / d * (r - d);
+                        urildi = true;
+                    }
+                }
+            }
         return urildi;
     }
 }

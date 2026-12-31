@@ -16,7 +16,14 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        oyin = new Oyin(getSharedPreferences("namangan", MODE_PRIVATE));
+        Dunyo dunyo;
+        try {
+            dunyo = new Dunyo(getAssets().open("shahar.bin"));
+        } catch (java.io.IOException e) {
+            throw new RuntimeException(e);
+        }
+        oyin = new Oyin(getSharedPreferences("namangan", MODE_PRIVATE), dunyo);
+        oyin.kadr(getIntent().getIntExtra("kadr", 0));
         gl = new GLSurfaceView(this);
         gl.setEGLContextClientVersion(2);
         gl.setRenderer(new Chizuvchi(oyin));

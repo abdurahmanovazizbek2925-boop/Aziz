@@ -6,20 +6,23 @@ import java.util.Random;
 
 /** O'yin holati: o'yinchi, mashinalar, odamlar, ishlar va pul. */
 class Oyin {
-    static class Mashina {
-        float x, z, a, v, tezligi = 30;
-        int rang;
-        boolean yuradi;         // o'zi yuradigan trafik
-        int yon;                // harakat yo'nalishi 0..3
+    /** ko'cha bo'ylab yuruvchi */
+    static class Yuruvchi {
+        float x, z, a;
+        int yol, nuq, yon = 1;  // nuq -> keyingi nuqtaga ketyapti
+        float masofa;
     }
-    static class Odam {
-        float x, z, a, qadam;
+    static class Mashina extends Yuruvchi {
+        float v, tezligi = 30;
+        int rang, model;
+        boolean yuradi;
+    }
+    static class Odam extends Yuruvchi {
+        float qadam;
         int rang;
     }
 
-    private static final int[][] YON = {{0, 1}, {1, 0}, {0, -1}, {-1, 0}};
-
-    final Dunyo d = new Dunyo();
+    final Dunyo d;
     final ArrayList<Mashina> mashinalar = new ArrayList<>();
     final ArrayList<Odam> odamlar = new ArrayList<>();
     final Odam men = new Odam();
@@ -27,7 +30,9 @@ class Oyin {
     int xona = -1;                       // -1 tashqarida
     float kam = 0;                       // kamera burchagi
     int pul, quvvat = 100, kiyim, avto, olma;
-    boolean kech = true;
+    boolean kech = true, yomgir = true;
+    volatile boolean nitro;
+    float nitroBak = 1;
     volatile float jx, jy;               // joystik
     volatile boolean signal;
     volatile boolean yurdi = true;
@@ -50,43 +55,84 @@ class Oyin {
     float uchish = 0;                    // charxpalak yoki samolyot sayri
     int uchishTur;
     private final float[] savdoNuqta = new float[2];
+    float[] uy;
 
     private final Random r = new Random();
     private final SharedPreferences sp;
 
-    Oyin(SharedPreferences sp) {
+    Oyin(SharedPreferences sp, Dunyo dunyo) {
         this.sp = sp;
+        d = dunyo;
         pul = sp.getInt("pul", 50000);
         kiyim = sp.getInt("kiyim", 0);
         avto = sp.getInt("avto", 0);
-        men.x = -120;
-        men.z = -134;
+        uy = d.markaz[0];
+        men.x = uy[0];
+        men.z = uy[1];
         Mashina m = new Mashina();
-        m.x = -108; m.z = -134; m.rang = 0; m.tezligi = 30 + avto * 8;
+        m.x = uy[0] + 4; m.z = uy[1] + 3; m.model = modelim(); m.rang = 0; m.tezligi = 30 + avto * 8;
         mashinalar.add(m);
-        for (int i = 0; i < 14; i++) {
+        for (int i = 0; i < 46; i++) {
             Mashina t = new Mashina();
             t.yuradi = true;
-            t.rang = 1 + i % 5;
-            t.yon = i % 4;
-            float kocha = Dunyo.KOCHA[1 + i % 3], joy = -150 + r.nextFloat() * 300;
-            boolean boylab = YON[t.yon][0] == 0;
-            float siljish = 3.5f * (boylab ? -YON[t.yon][1] : YON[t.yon][0]);
-            t.x = boylab ? kocha + siljish : joy;
-            t.z = boylab ? joy : kocha + siljish;
-            t.a = (float) Math.atan2(YON[t.yon][0], YON[t.yon][1]);
+            t.model = i % 8;
+            t.rang = r.nextInt(10) < 6 ? 0 : 1 + r.nextInt(5);        // ko'pi oq
+            joylashtir(t, 1, 420);
             mashinalar.add(t);
         }
-        for (int i = 0; i < 26; i++) {
+        for (int i = 0; i < 60; i++) {
             Odam o = new Odam();
-            boolean boylab = r.nextBoolean();
-            float kocha = Dunyo.KOCHA[r.nextInt(5)] + (r.nextBoolean() ? 9.5f : -9.5f), joy = -150 + r.nextFloat() * 300;
-            o.x = boylab ? kocha : joy;
-            o.z = boylab ? joy : kocha;
-            o.a = boylab ? (r.nextBoolean() ? 0 : 3.1416f) : (r.nextBoolean() ? 1.5708f : -1.5708f);
             o.rang = r.nextInt(6);
+            joylashtir(o, 2, 110);
             odamlar.add(o);
         }
+    }
+
+    private int modelim() { return new int[]{4, 1, 0, 6}[Math.min(3, avto)]; }   // Matiz, Nexia, Cobalt, Malibu
+
+    /** o'yinchi atrofidagi tasodifiy ko'chaga qo'yadi */
+    private void joylashtir(Yuruvchi y, int turi, float radius) {
+        for (int urinish = 0; urinish < 80; urinish++) {
+            int i = r.nextInt(d.yollar.size());
+            Dunyo.Yol l = d.yollar.get(i);
+            if (l.k > turi || l.p.length < 4) continue;
+            int v = r.nextInt(l.p.length / 2 - 1);
+            float x = l.p[v * 2], z = l.p[v * 2 + 1];
+            if (Math.hypot(x - men.x, z - men.z) > radius) continue;
+            y.yol = i; y.nuq = v + 1; y.yon = 1; y.x = x; y.z = z;
+            return;
+        }
+    }
+
+    /** ko'cha bo'ylab siljitadi; chorrahada burilishi mumkin */
+    private void siljit(Yuruvchi y, float yurish, float chetga) {
+        Dunyo.Yol l = d.yollar.get(y.yol);
+        float tx = l.p[y.nuq * 2], tz = l.p[y.nuq * 2 + 1];
+        int p = y.nuq - y.yon;
+        float dx = tx - l.p[p * 2], dz = tz - l.p[p * 2 + 1], u = (float) Math.hypot(dx, dz);
+        if (u > .01f) { dx /= u; dz /= u; }
+        float mx = tx - dz * chetga, mz = tz + dx * chetga;       // o'ng tomon
+        float ex = mx - y.x, ez = mz - y.z, e = (float) Math.hypot(ex, ez);
+        if (e > yurish + .3f) {
+            y.x += ex / e * yurish;
+            y.z += ez / e * yurish;
+            float f = (float) Math.atan2(ex, ez) - y.a;
+            while (f > 3.1416f) f -= 6.2832f;
+            while (f < -3.1416f) f += 6.2832f;
+            y.a += f * Math.min(1, yurish * .6f);
+            return;
+        }
+        java.util.ArrayList<int[]> q = d.tugun.get(Dunyo.kalit(tx, tz));
+        if (q != null && q.size() > 1 && r.nextInt(3) != 0) {
+            int[] n = q.get(r.nextInt(q.size()));
+            Dunyo.Yol b = d.yollar.get(n[0]);
+            int yon = r.nextBoolean() ? 1 : -1, k = n[1] + yon;
+            if (k < 0 || k >= b.p.length / 2) { yon = -yon; k = n[1] + yon; }
+            if (k >= 0 && k < b.p.length / 2 && b.k <= (y instanceof Mashina ? 1 : 2)) { y.yol = n[0]; y.nuq = k; y.yon = yon; return; }
+        }
+        int k = y.nuq + y.yon;
+        if (k < 0 || k >= l.p.length / 2) { y.yon = -y.yon; k = y.nuq + y.yon; }
+        y.nuq = k;
     }
 
     void saqla() { sp.edit().putInt("pul", pul).putInt("kiyim", kiyim).putInt("avto", avto).apply(); }
@@ -106,9 +152,9 @@ class Oyin {
         trafik(dt);
         for (Odam o : odamlar) {
             o.qadam += dt * 6;
-            o.x += Math.sin(o.a) * 2.2f * dt;
-            o.z += Math.cos(o.a) * 2.2f * dt;
-            if (Math.abs(o.x) > 170 || Math.abs(o.z) > 170) o.a += 3.1416f;
+            float chet = d.yollar.get(o.yol).k == 0 ? 8.5f : d.yollar.get(o.yol).k == 1 ? 4.6f : .5f;
+            siljit(o, 1.6f * dt, chet);
+            if (xona < 0 && Math.hypot(o.x - men.x, o.z - men.z) > 150) joylashtir(o, 2, 120);
         }
         if (uchish > 0) {
             uchish -= dt;
@@ -129,7 +175,7 @@ class Oyin {
         men.qadam += dt * (4 + v);
         float[] p = {men.x + (float) Math.sin(men.a) * v * dt, men.z + (float) Math.cos(men.a) * v * dt};
         if (xona < 0) {
-            Dunyo.toqnash(d.devor, p, .6f);
+            d.devorToqnash(p, .5f);
             p[0] = Math.max(-Dunyo.CHEGARA, Math.min(Dunyo.CHEGARA, p[0]));
             p[1] = Math.max(-Dunyo.CHEGARA, Math.min(Dunyo.CHEGARA, p[1]));
         } else {
@@ -144,20 +190,27 @@ class Oyin {
     private void hayda(float dt) {
         Mashina m = mingan;
         float gaz = -jy, rul = -jx;
-        m.v += gaz * (gaz * m.v < 0 ? 40 : 18) * dt;
-        m.v -= m.v * (Math.abs(gaz) < .1f ? 1.2f : .35f) * dt;
-        m.v = Math.max(-10, Math.min(m.tezligi, m.v));
-        m.a += rul * 1.8f * dt * Math.max(-1, Math.min(1, m.v / 10));
-        float[] p = {m.x + (float) Math.sin(m.a) * m.v * dt, m.z + (float) Math.cos(m.a) * m.v * dt};
-        boolean urildi = Dunyo.toqnash(d.devor, p, 1.6f);
+        boolean kuch = nitro && nitroBak > 0 && m.v > 3;
+        nitroBak = Math.max(0, Math.min(1, nitroBak + (kuch ? -.3f : .08f) * dt));
+        m.v += gaz * (gaz * m.v < 0 ? 40 : 14) * dt + (kuch ? 22 * dt : 0);
+        m.v -= m.v * (Math.abs(gaz) < .1f ? 1.0f : .25f) * dt;
+        m.v = Math.max(-10, Math.min(kuch ? m.tezligi + 18 : Math.max(m.tezligi, m.v - 20 * dt), m.v));
+        m.a += rul * 1.7f * dt * Math.max(-1, Math.min(1, m.v / 10));
+        float[] p = {m.x, m.z};
+        boolean urildi = false;
+        for (int s = 0; s < 4; s++) {                                 // devordan o'tib ketmasligi uchun bo'lib yuradi
+            p[0] += Math.sin(m.a) * m.v * dt / 4;
+            p[1] += Math.cos(m.a) * m.v * dt / 4;
+            urildi |= d.devorToqnash(p, 1.2f);
+        }
         for (Mashina b : mashinalar) {
             if (b == m) continue;
             float dx = p[0] - b.x, dz = p[1] - b.z, u = (float) Math.hypot(dx, dz);
-            if (u < 3.2f && u > .01f) { p[0] = b.x + dx / u * 3.2f; p[1] = b.z + dz / u * 3.2f; urildi = true; }
+            if (u < 2.6f && u > .01f) { p[0] = b.x + dx / u * 2.6f; p[1] = b.z + dz / u * 2.6f; urildi = true; }
         }
         if (urildi) {
             if (Math.abs(m.v) > 12) zarba++;
-            m.v *= .6f;
+            m.v *= .85f;
         }
         m.x = Math.max(-Dunyo.CHEGARA, Math.min(Dunyo.CHEGARA, p[0]));
         m.z = Math.max(-Dunyo.CHEGARA, Math.min(Dunyo.CHEGARA, p[1]));
@@ -172,22 +225,13 @@ class Oyin {
     private void trafik(float dt) {
         for (Mashina t : mashinalar) {
             if (!t.yuradi) continue;
-            float fx = YON[t.yon][0], fz = YON[t.yon][1];
-            float oldinX = men.x - t.x, oldinZ = men.z - t.z;
-            float old = oldinX * fx + oldinZ * fz, chet = Math.abs(oldinX * fz - oldinZ * fx);
-            boolean toxta = xona < 0 && old > 0 && old < 8 && chet < 2.6f;
-            for (Mashina b : mashinalar) {
-                if (b == t || !b.yuradi || b.yon != t.yon) continue;
-                float o = (b.x - t.x) * fx + (b.z - t.z) * fz;
-                if (o > 0 && o < 7 && Math.abs((b.x - t.x) * fz - (b.z - t.z) * fx) < 2) toxta = true;
-            }
-            t.v += ((toxta ? 0 : 12) - t.v) * Math.min(1, dt * 4);
-            t.x += fx * t.v * dt;
-            t.z += fz * t.v * dt;
-            if (t.x > 172) t.x = -172;
-            if (t.x < -172) t.x = 172;
-            if (t.z > 172) t.z = -172;
-            if (t.z < -172) t.z = 172;
+            float fx = (float) Math.sin(t.a), fz = (float) Math.cos(t.a);
+            float ox = men.x - t.x, oz = men.z - t.z;
+            float old = ox * fx + oz * fz, chet = Math.abs(ox * fz - oz * fx);
+            boolean toxta = xona < 0 && old > 0 && old < 7 && chet < 2.2f;
+            t.v += ((toxta ? 0 : 11) - t.v) * Math.min(1, dt * 4);
+            siljit(t, t.v * dt, d.yollar.get(t.yol).k == 0 ? 3.4f : 1.7f);
+            if (xona < 0 && Math.hypot(t.x - men.x, t.z - men.z) > 500) joylashtir(t, 1, 420);
         }
     }
 
@@ -195,7 +239,7 @@ class Oyin {
     Dunyo.Nuqta yaqinNuqta() {
         if (mingan != null) return null;
         for (Dunyo.Nuqta n : xona < 0 ? d.tashqi : d.ichNuqta[xona])
-            if (Math.hypot(n.x - men.x, n.z - men.z) < (xona < 0 ? 4 : 2.6f)) return n;
+            if (Math.hypot(n.x - men.x, n.z - men.z) < (xona < 0 ? 5 : 2.6f)) return n;
         return null;
     }
 
@@ -209,8 +253,8 @@ class Oyin {
         if (uchish > 0 || savol != null) return;
         if (mingan != null) {
             mingan.v = 0;
-            float[] p = {mingan.x - (float) Math.cos(mingan.a) * 2.8f, mingan.z + (float) Math.sin(mingan.a) * 2.8f};
-            Dunyo.toqnash(d.devor, p, .6f);
+            float[] p = {mingan.x - (float) Math.cos(mingan.a) * 1.9f, mingan.z + (float) Math.sin(mingan.a) * 1.9f};
+            d.devorToqnash(p, .5f);
             men.x = p[0];
             men.z = p[1];
             mingan = null;
@@ -258,28 +302,27 @@ class Oyin {
                 ishMatn = "Chiziq YASHIL joyga kelganda AMAL ni bosing";
                 break;
             case Dunyo.YETKAZ: {
-                float[] u = d.uylar.get(r.nextInt(d.uylar.size()));
-                boshla(2, "Oshni buyurtmachiga yetkazing", u[0], u[1] - u[3] / 2 - 3, 90, 40000);
+                float[] q = tasodifKocha(400);
+                boshla(2, "Oshni buyurtmachiga yetkazing", q[0], q[1], 120, 40000);
                 break;
             }
             case Dunyo.TOZALA: bosqich = 0; boshla(3, "Chiqindi yig'ing 1/6", 0, 0, 180, 60000); tasodifNuqta(); break;
-            case Dunyo.POYGA: bosqich = 0; boshla(4, "Poyga: nuqta 1/6 (mashinada)", -80, -80, 100, 80000); break;
+            case Dunyo.POYGA: { bosqich = 0; float[] q = tasodifKocha(300); boshla(4, "Poyga: nuqta 1/6 (mashinada)", q[0], q[1], 200, 80000); break; }
             case Dunyo.MASHINA_OL:
                 if (avto >= 3) ayt("Sizda eng zo'r mashina bor!");
                 else if (sotib(150000 * (avto + 1))) {
                     avto++;
                     Mashina m = mashinalar.get(0);
-                    m.tezligi = 30 + avto * 8; m.rang = avto; saqla();
-                    ayt("Yangi mashina uyingiz oldidagi mashinangiz o'rniga keldi");
+                    m.tezligi = 30 + avto * 8; m.model = modelim(); saqla();
+                    ayt("Yangi mashinangiz uyingiz oldida!");
                 }
                 break;
             case Dunyo.SAVOL: savolBer(); break;
             case Dunyo.TARIX:
                 oyna(2, "Mulla Qirg'iz madrasasi — Namanganning mashhur me'moriy yodgorligi.\nPishiq g'isht va yog'och naqshlari bilan tanilgan.", "Rahmat");
                 break;
-            case Dunyo.CHARXPALAK: if (sotib(10000)) { uchishTur = 0; uchish = 20; ayt("Afsonalar vodiysi ustida!"); } break;
-            case Dunyo.SAMOLYOT: if (sotib(30000)) { uchishTur = 1; uchish = 30; ayt("Namangan osmondan!"); } break;
-            case Dunyo.FAVVORA: quvvat = Math.min(100, quvvat + 10); ayt("Salqin suv. Quvvat +10"); break;
+            case Dunyo.CHARXPALAK: if (sotib(10000)) { uchishTur = 0; uchish = 20; ayt("Namangan charxpalakdan!"); } break;
+            case Dunyo.FAVVORA: quvvat = Math.min(100, quvvat + 10); ayt("Dam oldingiz. Quvvat +10"); break;
             default: break;
         }
     }
@@ -296,7 +339,8 @@ class Oyin {
         if (ish != 0) { ish = 0; nishon = null; ayt("Ish bekor qilindi"); return; }
         if (mingan == null) { ayt("Taksi uchun avval mashinaga o'tiring"); return; }
         bosqich = 0;
-        boshla(1, "Yo'lovchini oling", Dunyo.KOCHA[1 + r.nextInt(3)] + 5, -140 + r.nextInt(280), 90, 0);
+        float[] q = tasodifKocha(250);
+        boshla(1, "Yo'lovchini oling", q[0], q[1], 120, 0);
     }
 
     private void boshla(int tur, String matn, float x, float z, float vaqt, int haq) {
@@ -304,9 +348,17 @@ class Oyin {
         ayt(matn);
     }
 
+    private float[] tasodifKocha(float radius) {
+        Yuruvchi y = new Yuruvchi();
+        y.x = men.x; y.z = men.z;
+        joylashtir(y, 1, radius);
+        return new float[]{y.x, y.z};
+    }
+
     private void tasodifNuqta() {
-        nishon[0] = Dunyo.KOCHA[r.nextInt(5)] + 8;
-        nishon[1] = -150 + r.nextInt(300);
+        float[] q = tasodifKocha(250);
+        nishon[0] = q[0];
+        nishon[1] = q[1];
     }
 
     private void ishYangila(float dt) {
@@ -320,9 +372,9 @@ class Oyin {
             if (bosqich == 0) {
                 bosqich = 1;
                 int j = r.nextInt(Dunyo.JOY.length);
-                float x = Dunyo.MARKAZ[j][0], z = Dunyo.MARKAZ[j][1] - 40;
+                float x = d.markaz[j][0], z = d.markaz[j][1];
                 mukofot = 10000 + (int) Math.hypot(x - men.x, z - men.z) * 200;
-                nishon[0] = x; nishon[1] = z; ishVaqt = 100;
+                nishon[0] = x; nishon[1] = z; ishVaqt = 180;
                 ishMatn = "Yo'lovchi: " + Dunyo.JOY[j] + "ga olib boring";
                 ding++;
                 ayt(ishMatn);
@@ -338,8 +390,7 @@ class Oyin {
             if (mingan == null) return;
             ding++;
             if (++bosqich == 6) { ish = 0; nishon = null; pulQosh(mukofot, "Poyga yutildi!"); return; }
-            float[][] p = {{-80, 80}, {80, 80}, {80, -80}, {0, -80}, {0, 80}};
-            nishon[0] = p[bosqich - 1][0]; nishon[1] = p[bosqich - 1][1];
+            tasodifNuqta();
             ishMatn = "Poyga: nuqta " + (bosqich + 1) + "/6";
         }
     }
@@ -352,6 +403,32 @@ class Oyin {
             quvvat = Math.max(0, quvvat - 15);
             if (oshYutuq > 0) pulQosh(oshYutuq * 12000, "Osh tayyor (" + oshYutuq + "/5)"); else ayt("Osh bo'lmadi, qayta urining");
         }
+    }
+
+    /** skrinshot uchun tayyor sahnalar */
+    synchronized void kadr(int n) {
+        if (n == 0) return;
+        xabarVaqt = 0;
+        float[] j = d.markaz[n == 2 ? 1 : n == 3 ? 6 : 0];
+        men.x = j[0]; men.z = j[1];
+        Dunyo.Yol y = d.yollar.get((int) j[2]);
+        int v = (int) j[3], k = v + 1 < y.p.length / 2 ? v + 1 : v - 1;
+        float a = (float) Math.atan2(y.p[k * 2] - j[0], y.p[k * 2 + 1] - j[1]);
+        kam = men.a = a;
+        if (n == 1 || n == 2 || n == 3) {
+            mingan = mashinalar.get(0);
+            mingan.x = j[0]; mingan.z = j[1]; mingan.a = a; mingan.model = n == 1 ? 0 : n == 2 ? 6 : 2;
+        }
+        if (n == 4) for (int i = 0; i < 8; i++) {           // barcha mashinalar qatori
+            Mashina m = mashinalar.get(i + 1);
+            m.yuradi = false; m.model = i; m.rang = i % 3 == 0 ? 0 : i % 6; m.v = 0;
+            float f = 9 + (i / 4) * 5.5f, o = (i % 4 - 1.5f) * 3.2f;
+            m.x = j[0] + (float) (Math.sin(a) * f - Math.cos(a) * o);
+            m.z = j[1] + (float) (Math.cos(a) * f + Math.sin(a) * o);
+            m.a = a + 3.6f;
+        }
+        if (n == 3) { kech = false; yomgir = false; }
+        if (n == 5) { xona = 2; men.x = 0; men.z = -5; kam = men.a = 0; }
     }
 
     // ---------- oynalar ----------

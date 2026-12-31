@@ -3,6 +3,9 @@ package com.example.namangan;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Bitmap;
+import android.graphics.RectF;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -13,6 +16,9 @@ class Boshqaruv extends View {
     private int joyId = -1, burId = -1;
     private float jx0, jy0, jx1, jy1, burX;
     private boolean xarita = false;
+    private int nitroId = -1;
+    private Bitmap karta;
+    private final Path aylana = new Path();
 
     Boshqaruv(Context c, Oyin o) {
         super(c);
@@ -23,6 +29,9 @@ class Boshqaruv extends View {
     private float[] mashinaJoy() { return new float[]{getWidth() - getHeight() * .47f, getHeight() * .82f, getHeight() * .11f}; }
     private float[] ishJoy() { return new float[]{getWidth() - getHeight() * .17f, getHeight() * .53f, getHeight() * .09f}; }
     private float[] signalJoy() { return new float[]{getWidth() - getHeight() * .40f, getHeight() * .58f, getHeight() * .075f}; }
+
+    private float[] nitroJoy() { return new float[]{getWidth() - getHeight() * .66f, getHeight() * .66f, getHeight() * .09f}; }
+    private float[] obHavoJoy() { return new float[]{getHeight() * .09f, getHeight() * .30f, getHeight() * .06f}; }
 
     private static boolean ichida(float[] j, float x, float y) { return Math.hypot(x - j[0], y - j[1]) < j[2] * 1.15f; }
 
@@ -36,6 +45,8 @@ class Boshqaruv extends View {
                     if (Math.abs(y - (h * .5f + k * h * .14f)) < h * .065f && Math.abs(x - w / 2) < w * .25f) { o.tanla(k); break; }
             } else if (xarita) xarita = false;
             else if (x > w - h * .46f && y < h * .46f) xarita = true;
+            else if (ichida(obHavoJoy(), x, y)) o.yomgir = !o.yomgir;
+            else if (o.mingan != null && ichida(nitroJoy(), x, y)) { nitroId = id; o.nitro = true; }
             else if (ichida(amalJoy(), x, y)) o.amal();
             else if (ichida(mashinaJoy(), x, y)) o.mashinaTugma();
             else if (ichida(ishJoy(), x, y)) o.taksi();
@@ -58,6 +69,7 @@ class Boshqaruv extends View {
             if (id == joyId || a != MotionEvent.ACTION_POINTER_UP) { joyId = -1; o.jx = o.jy = 0; }
             if (id == burId || a != MotionEvent.ACTION_POINTER_UP) burId = -1;
             o.signal = false;
+            if (id == nitroId || a != MotionEvent.ACTION_POINTER_UP) { nitroId = -1; o.nitro = false; }
         }
         return true;
     }
@@ -82,33 +94,111 @@ class Boshqaruv extends View {
         yoz(c, s, j[0], j[1] + j[2] * katta * .35f, j[2] * katta, 0xFFFFFFFF, Paint.Align.CENTER);
     }
 
-    /** shimol (+z) tepada; dunyo x o'qi chapga qarab o'sadi */
-    private void xaritaChiz(Canvas c, float cx, float cy, float o2, boolean nom) {
-        float k = o2 / 185;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xCC2E5D34);
-        c.drawRect(cx - o2, cy - o2, cx + o2, cy + o2, p);
-        p.setColor(0xFFB9B9C0);
-        for (float q : Dunyo.KOCHA) {
-            c.drawRect(cx - q * k - 7 * k, cy - o2, cx - q * k + 7 * k, cy + o2, p);
-            c.drawRect(cx - o2, cy - q * k - 7 * k, cx + o2, cy - q * k + 7 * k, p);
+    /** butun shahar xaritasi bir marta chiziladi; shimol tepada, sharq (-x) o'ngda */
+    private Bitmap karta() {
+        if (karta != null) return karta;
+        karta = Bitmap.createBitmap(1400, 1400, Bitmap.Config.RGB_565);
+        Canvas c = new Canvas(karta);
+        c.drawColor(0xFF1B2230);
+        Paint q = new Paint(Paint.ANTI_ALIAS_FLAG);
+        q.setColor(0xFF4A5368);
+        for (Dunyo.Bino b : o.d.binolar) c.drawCircle(px(b.cx), px(b.cz), 2.2f, q);
+        q.setStyle(Paint.Style.STROKE);
+        q.setStrokeCap(Paint.Cap.ROUND);
+        for (Dunyo.Yol y : o.d.yollar) {
+            if (y.k == 2) continue;
+            q.setColor(y.k == 3 ? 0xFF2D7FB8 : y.k == 0 ? 0xFFF2C14E : 0xFFC9CDD6);
+            q.setStrokeWidth(y.k == 0 ? 8 : 4);
+            for (int i = 0; i + 3 < y.p.length; i += 2) c.drawLine(px(y.p[i]), px(y.p[i + 1]), px(y.p[i + 2]), px(y.p[i + 3]), q);
         }
+        return karta;
+    }
+
+    private static float px(float v) { return 700 - v * .56f; }       // 1400 px = 2500 m
+
+    private void nishonlar(Canvas c, float cx, float cz, float k, boolean nom, float katta) {
+        p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < Dunyo.JOY.length; i++) {
-            float x = cx - Dunyo.MARKAZ[i][0] * k, y = cy - Dunyo.MARKAZ[i][1] * k;
-            p.setColor(i == 0 ? 0xFF35E070 : 0xFFFFB020);
-            c.drawCircle(x, y, o2 * .045f, p);
-            if (nom) yoz(c, Dunyo.JOY[i], x, y + o2 * .11f, o2 * .055f, 0xFFFFFFFF, Paint.Align.CENTER);
+            float x = cx + px(o.d.markaz[i][0]) * k, y = cz + px(o.d.markaz[i][1]) * k;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(i == 0 ? 0xFF35E070 : 0xFFFF4F7A);
+            c.drawCircle(x, y, katta, p);
+            if (nom) yoz(c, Dunyo.JOY[i], x, y - katta * 1.4f, katta * 2.1f, 0xFFFFFFFF, Paint.Align.CENTER);
         }
         if (o.nishon != null) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(0xFFFFF000);
-            c.drawCircle(cx - o.nishon[0] * k, cy - o.nishon[1] * k, o2 * .06f, p);
+            c.drawCircle(cx + px(o.nishon[0]) * k, cz + px(o.nishon[1]) * k, katta * 1.4f, p);
         }
-        if (o.xona < 0) {
+    }
+
+    /** yumaloq, o'yinchi yo'nalishiga qarab aylanadigan xarita */
+    private void kichikXarita(Canvas c, float cx, float cy, float r) {
+        float k = 2.3f * r / 190;
+        c.save();
+        aylana.reset();
+        aylana.addCircle(cx, cy, r, Path.Direction.CW);
+        c.clipPath(aylana);
+        c.drawColor(0xFF1B2230);
+        float burchak = o.mingan != null ? o.mingan.a : o.men.a;
+        c.translate(cx, cy);
+        c.rotate((float) -Math.toDegrees(burchak));
+        float ux = px(o.men.x), uz = px(o.men.z);
+        c.scale(k, k);
+        c.translate(-ux, -uz);
+        p.setColor(0xFFFFFFFF);
+        p.setStyle(Paint.Style.FILL);
+        c.drawBitmap(karta(), 0, 0, p);
+        nishonlar(c, 0, 0, 1, false, 7);
+        c.restore();
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(r * .06f);
+        p.setColor(0xCCFFFFFF);
+        c.drawCircle(cx, cy, r, p);
+        p.setStyle(Paint.Style.FILL);
+        Path s = new Path();
+        s.moveTo(cx, cy - r * .16f);
+        s.lineTo(cx + r * .11f, cy + r * .12f);
+        s.lineTo(cx - r * .11f, cy + r * .12f);
+        s.close();
+        p.setColor(0xFFFF2030);
+        c.drawPath(s, p);
+    }
+
+    private void kattaXarita(Canvas c) {
+        float w = getWidth(), h = getHeight(), t = h * .96f, x = (w - t) / 2, y = h * .02f, k = t / 1400;
+        p.setColor(0xFFFFFFFF);
+        p.setStyle(Paint.Style.FILL);
+        c.drawBitmap(karta(), null, new RectF(x, y, x + t, y + t), p);
+        nishonlar(c, x, y, k, true, h * .013f);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF35E0FF);
+        c.drawCircle(x + px(o.men.x) * k, y + px(o.men.z) * k, h * .018f, p);
+        yoz(c, "© OpenStreetMap", x + t - h * .02f, y + t - h * .02f, h * .03f, 0xFFFFFFFF, Paint.Align.RIGHT);
+    }
+
+    /** spidometr */
+    private void spidometr(Canvas c, float cx, float cy, float r) {
+        float v = Math.abs(o.mingan.v) * 3.6f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xAA0B1020);
+        c.drawCircle(cx, cy, r, p);
+        RectF y = new RectF(cx - r * .84f, cy - r * .84f, cx + r * .84f, cy + r * .84f);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(r * .11f);
+        p.setColor(0x44FFFFFF);
+        c.drawArc(y, 135, 270, false, p);
+        p.setColor(v > 100 ? 0xFFFF4F4F : 0xFF35D0FF);
+        c.drawArc(y, 135, 270 * Math.min(1, v / 180), false, p);
+        yoz(c, String.valueOf((int) v), cx, cy + r * .14f, r * .52f, 0xFFFFFFFF, Paint.Align.CENTER);
+        yoz(c, "km/soat", cx, cy + r * .42f, r * .18f, 0xFFB8C2D8, Paint.Align.CENTER);
+        for (int i = 0; i < 10; i++) {
             p.setStyle(Paint.Style.FILL);
-            p.setColor(0xFFFF2030);
-            c.drawCircle(cx - o.men.x * k, cy - o.men.z * k, o2 * .055f, p);
+            p.setColor(i < o.nitroBak * 10 ? 0xFF35D0FF : 0x44FFFFFF);
+            float x = cx - r + i * r * .2f;
+            c.drawRect(x, cy + r * 1.06f, x + r * .15f, cy + r * 1.18f, p);
         }
+        yoz(c, Mashinalar.NOMI[o.mingan.model], cx, cy + r * .68f, r * .2f, 0xFFFFD428, Paint.Align.CENTER);
     }
 
     @Override
@@ -152,10 +242,12 @@ class Boshqaruv extends View {
             doira(c, ishJoy(), o.ish != 0 ? 0xBBE8323C : 0xBBC98A2E, o.ish != 0 ? "✕" : "TAKSI", .5f);
             if (o.mingan != null) {
                 doira(c, signalJoy(), o.signal ? 0xDDFFD428 : 0x77000000, "BIP", .6f);
-                yoz(c, (int) (Math.abs(o.mingan.v) * 4) + " km/soat", w / 2, h * .96f, h * .06f, 0xFFFFFFFF, Paint.Align.CENTER);
+                doira(c, nitroJoy(), o.nitro ? 0xDD35D0FF : 0x991E73D8, "NITRO", .42f);
+                spidometr(c, w * .5f, h * .80f, h * .14f);
             }
-            xaritaChiz(c, w - h * .23f, h * .23f, h * .19f, false);
-            if (xarita) xaritaChiz(c, w / 2, h / 2, h * .47f, true);
+            doira(c, obHavoJoy(), 0x77000000, o.yomgir ? "☂" : "☀", .9f);
+            kichikXarita(c, w - h * .23f, h * .23f, h * .19f);
+            if (xarita) kattaXarita(c);
 
             if (o.savol != null) {
                 p.setStyle(Paint.Style.FILL);

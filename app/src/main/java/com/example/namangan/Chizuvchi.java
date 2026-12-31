@@ -1,11 +1,16 @@
 package com.example.namangan;
 
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
+import android.opengl.GLUtils;
 import android.opengl.Matrix;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
+import java.util.ArrayList;
 import java.util.Random;
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -13,23 +18,36 @@ import javax.microedition.khronos.opengles.GL10;
 import static com.example.namangan.Shakl.c;
 import com.example.namangan.Shakl.Tor;
 
-/** Shaharni 3D chizish. */
+/** Shaharni 3D chizish: aks, neon, yomg'ir, nur, kino filtri. */
 class Chizuvchi implements GLSurfaceView.Renderer {
-    static final float[][] MRANG = {{.80f,.06f,.08f}, {.90f,.91f,.94f}, {.07f,.28f,.75f}, {.95f,.70f,.05f}, {.10f,.10f,.13f}, {.08f,.55f,.28f}};
+    private static final float KATAK = 128;
     private static final float[][] KIYIM = {{.15f,.35f,.8f}, {.8f,.15f,.15f}, {.1f,.55f,.3f}, {.12f,.12f,.14f}, {.92f,.92f,.9f}, {.55f,.2f,.7f}};
+    private static final int[][] Q = {{-1,-1},{1,-1},{1,1},{-1,-1},{1,1},{-1,1}};
+
+    /** bitta mahalla geometriyasi */
+    private static class Bolak {
+        float x, z;
+        Tor uy = new Tor(), yon = new Tor(), asfalt = new Tor(), chiziq = new Tor();
+    }
+    private static class Yozuv { float x, z; int rasm; float eni; }
 
     private final Oyin o;
+    private final ArrayList<Bolak> bolaklar = new ArrayList<>();
+    private final ArrayList<Yozuv> yozuvlar = new ArrayList<>();
+    private final ArrayList<float[]> chiroqlar = new ArrayList<>();
     private int prog, aP, aN, aC, uMVP, uM, uTuman, uNur, uKoz, uChaq, uNam, uAks, uOsmon;
     private int prog2, bP, bU, bC, bM, bD;
+    private int neon, nP, nU, nM, nT, nK;
     private int osm, oP, oOng, oTepaV, oOld, oUf, oTep, oQuyosh, oVaqt;
-    private Tor shahar, gildirak, nur, charx, kabina, samolyot;
-    private final Tor[] xonalar = new Tor[7];
-    private final Tor[] korpus = new Tor[6];
-    private final Tor[] tana = new Tor[6];
-    private Tor oyoq, qol, bosh;
+    private int kino, kP, kT, kTez, kPx;
+    private Tor zamin, gildirak, nur, charx, kabina, bosh, oyoq, qol;
+    private final Tor[] xonalar = new Tor[7], tana = new Tor[6];
+    private final Tor[][] korpus = new Tor[8][6];
     private final float[] pv = new float[16], proj = new float[16], view = new float[16], model = new float[16], mvp = new float[16], gm = new float[16], birlik = new float[16];
-    private final FloatBuffer ekran = buf(48), zarra = buf(9 * 36 * 300);
-    private int zSoni;
+    private final FloatBuffer ekran = buf(48), zarra = buf(9 * 4 * 12000), belgi = buf(5 * 4 * 6);
+    private final float[][] yogin = new float[900][3];
+    private final Random tasodif = new Random(4);
+    private int zSoni, eni, boyi, feni, fboyi, fbo, rasm;
     private long oldin;
     private float vaqt;
 
@@ -37,221 +55,244 @@ class Chizuvchi implements GLSurfaceView.Renderer {
 
     private static FloatBuffer buf(int bayt) { return ByteBuffer.allocateDirect(bayt).order(ByteOrder.nativeOrder()).asFloatBuffer(); }
 
+    private static float[] p3(float x, float y, float z) { return new float[]{x, y, z}; }
+
     // ---------- shahar ----------
     private void shaharYasa() {
-        Tor t = new Tor();
         Dunyo d = o.d;
-        t.tort(c(-420,-.1f,-420), c(-420,-.1f,420), c(420,-.1f,420), c(420,-.1f,-420), c(.42f,.55f,.30f), -.3f);
-        for (float k : Dunyo.KOCHA) {
-            tekis(t, k - 11, -175, k + 11, 175, -.02f, c(.62f,.60f,.57f), -.3f);
-            tekis(t, -175, k - 11, 175, k + 11, -.015f, c(.62f,.60f,.57f), -.3f);
-        }
-        for (float k : Dunyo.KOCHA) {
-            tekis(t, k - 7, -175, k + 7, 175, 0, c(.17f,.17f,.19f), -.5f);
-            tekis(t, -175, k - 7, 175, k + 7, .005f, c(.17f,.17f,.19f), -.5f);
-        }
-        for (float k : Dunyo.KOCHA)
-            for (float s = -170; s < 170; s += 8) {
-                boolean chorraha = false;
-                for (float q : Dunyo.KOCHA) if (Math.abs(s + 2 - q) < 10) chorraha = true;
-                if (chorraha) continue;
-                tekis(t, k - .2f, s, k + .2f, s + 4, .03f, c(.9f,.88f,.7f), 0);
-                tekis(t, s, k - .2f, s + 4, k + .2f, .03f, c(.9f,.88f,.7f), 0);
-            }
-        Random r = new Random(3);
-        float[][] devorRang = {c(.90f,.82f,.66f), c(.93f,.90f,.84f), c(.80f,.62f,.46f), c(.70f,.80f,.86f), c(.90f,.72f,.55f)};
-        for (float[] u : d.uylar) {
-            float x = u[0], z = u[1], e = u[2], b = u[3], h = u[4];
-            float[] rang = devorRang[(int) u[6]];
-            t.quti(x, 0, z, e, h, b, 1, rang, 0);
-            if (u[5] == 0) {                                  // hovli uy: qiya tom, eshik, deraza
-                t.quti(x, h, z, e + 1, 2.6f, b + 1, .25f, c(.62f,.20f,.15f), 0);
-                t.quti(x, 0, z - b / 2, 2, 3, .3f, 1, c(.40f,.22f,.10f), 0);
-                for (int s = -1; s <= 1; s += 2) t.quti(x + s * e * .3f, 1.4f, z - b / 2, 2, 1.8f, .2f, 1, c(1,.82f,.45f), .55f);
-            } else {
-                t.quti(x, h, z, e * .7f, 1, b * .7f, 1, c(.45f,.45f,.48f), 0);
-                derazalar(t, x, z, e, h, b, r);
-            }
-        }
-        for (float[] a : d.daraxt) {
-            float x = a[0], z = a[1], s = a[2];
-            t.quti(x, 0, z, .7f*s, 3*s, .7f*s, .8f, c(.38f,.25f,.14f), 0);
-            float[] y = c(.16f + r.nextFloat()*.1f, .45f + r.nextFloat()*.15f, .18f);
-            t.quti(x, 2.6f*s, z, 3.6f*s, 1.6f*s, 3.6f*s, 1.25f, y, 0);
-            t.quti(x, 4.2f*s, z, 4.5f*s, 2.2f*s, 4.5f*s, .35f, y, 0);
-        }
-        uy(t, -120, -120);
-        bozor(t, -40, 40);
-        choyxona(t, 40, -40);
-        madrasa(t, -40, -40);
-        salon(t, 120, -120);
-        universitet(t, -120, 40);
-        hokimiyat(t, 40, 40);
-        bog(t, -40, 120, r);
-        vodiy(t, 120, 120);
-        aeroport(t, 120, -40);
-        for (int i = 0; i < 28; i++) {                          // uzoqdagi tog'lar
-            double q = i * Math.PI * 2 / 28;
-            float x = (float) Math.cos(q) * 380, z = (float) Math.sin(q) * 380, h = 35 + r.nextFloat() * 50;
-            t.quti(x, 0, z, 120, h, 120, .03f, c(.40f,.47f,.62f), 0);
-            t.quti(x, h * .7f, z, 37, h * .31f, 37, .09f, c(.95f,.96f,1), 0);
-        }
-        shahar = t.tayyor();
-    }
-
-    private static void tekis(Tor t, float x0, float z0, float x1, float z1, float y, float[] r, float yor) {
-        t.tort(c(x0,y,z0), c(x0,y,z1), c(x1,y,z1), c(x1,y,z0), r, yor);
-    }
-
-    private static void derazalar(Tor t, float x, float z, float e, float h, float b, Random r) {
-        for (float y = 1.5f; y < h - 2; y += 3) {
-            for (float u = -e / 2 + 1; u < e / 2 - 1.5f; u += 3)
-                for (int s = -1; s <= 1; s += 2) {
-                    boolean y1 = r.nextInt(3) == 0;
-                    t.quti(x + u + .7f, y, z + s * b / 2, 1.5f, 1.7f, .14f, 1, y1 ? c(1,.8f,.42f) : c(.16f,.24f,.36f), y1 ? .85f : -1);
+        java.util.HashMap<Long, Bolak> m = new java.util.HashMap<>();
+        for (Dunyo.Bino b : d.binolar) bino(bolak(m, b.cx, b.cz).uy, b);
+        for (Dunyo.Yol y : d.yollar)
+            for (int i = 0; i + 3 < y.p.length; i += 2) {
+                float x0 = y.p[i], z0 = y.p[i + 1], x1 = y.p[i + 2], z1 = y.p[i + 3];
+                Bolak b = bolak(m, (x0 + x1) / 2, (z0 + z1) / 2);
+                if (y.k == 3) { kesma(b.asfalt, x0, z0, x1, z1, 3, .0f, c(.12f,.30f,.42f), -.5f); continue; }
+                float en = y.k == 0 ? 14 : y.k == 1 ? 7 : 2.4f;
+                if (y.k == 2) { kesma(b.yon, x0, z0, x1, z1, en, 0, c(.55f,.50f,.45f), -.3f); continue; }
+                kesma(b.yon, x0, z0, x1, z1, en + 5, 0, c(.48f,.47f,.46f), -.3f);
+                kesma(b.asfalt, x0, z0, x1, z1, en, 0, c(.15f,.15f,.18f), -.5f);
+                float u = (float) Math.hypot(x1 - x0, z1 - z0), dx = (x1 - x0) / u, dz = (z1 - z0) / u;
+                if (y.k == 0)
+                    for (float s = 2; s + 3 < u; s += 8) kesma(b.chiziq, x0 + dx * s, z0 + dz * s, x0 + dx * (s + 3), z0 + dz * (s + 3), .28f, 0, c(.85f,.84f,.72f), 0);
+                for (float s = 8; s < u; s += y.k == 0 ? 30 : 55) {   // ko'cha chiroqlari
+                    float x = x0 + dx * s - dz * (en / 2 + 1.6f), z = z0 + dz * s + dx * (en / 2 + 1.6f);
+                    b.uy.quti(x, 0, z, .18f, 6.5f, .18f, .7f, c(.25f,.27f,.30f), -1);
+                    b.uy.quti(x, 6.5f, z, .7f, .22f, .7f, .7f, c(1,.84f,.52f), 1);
+                    chiroqlar.add(new float[]{x, 6.5f, z});
                 }
-            for (float u = -b / 2 + 1; u < b / 2 - 1.5f; u += 3)
-                for (int s = -1; s <= 1; s += 2) {
-                    boolean y1 = r.nextInt(3) == 0;
-                    t.quti(x + s * e / 2, y, z + u + .7f, .14f, 1.7f, 1.5f, 1, y1 ? c(1,.8f,.42f) : c(.16f,.24f,.36f), y1 ? .85f : -1);
-                }
-        }
-    }
-
-    /** ravoqli eshik */
-    private static void eshik(Tor t, float x, float z, float eni, float h) {
-        t.quti(x, 0, z, eni + 1, h + .6f, .3f, 1, c(.93f,.88f,.75f), 0);
-        t.quti(x, 0, z - .2f, eni, h * .75f, .25f, 1, c(.36f,.20f,.09f), 0);
-        t.quti(x, h * .75f, z - .2f, eni, h * .25f, .25f, .3f, c(.36f,.20f,.09f), 0);
-    }
-
-    private static void gumbaz(Tor t, float x, float y, float z, float d) {
-        float[] k = c(.08f,.56f,.62f);
-        t.quti(x, y, z, d, d * .35f, d, 1.02f, c(.93f,.88f,.75f), 0);
-        t.quti(x, y + d * .35f, z, d * 1.05f, d * .35f, d * 1.05f, .85f, k, -1);
-        t.quti(x, y + d * .7f, z, d * .89f, d * .25f, d * .89f, .55f, k, -1);
-        t.quti(x, y + d * .95f, z, d * .49f, d * .18f, d * .49f, .15f, k, -1);
-        t.quti(x, y + d * 1.1f, z, .25f, d * .25f, .25f, .3f, c(1,.8f,.2f), .5f);
-    }
-
-    private void uy(Tor t, float x, float z) {
-        t.quti(x, 0, z, 16, 6, 14, 1, c(.96f,.90f,.76f), 0);
-        t.quti(x, 6, z, 17.5f, 3.5f, 15.5f, .2f, c(.15f,.42f,.55f), 0);
-        eshik(t, x, z - 7, 2.4f, 4);
-        for (int s = -1; s <= 1; s += 2) t.quti(x + s * 5, 2, z - 7, 2.8f, 2.2f, .2f, 1, c(1,.85f,.5f), .6f);
-    }
-
-    private void bozor(Tor t, float x, float z) {
-        t.quti(x, 0, z, 40, 7, 24, 1, c(.86f,.70f,.48f), 0);
-        gumbaz(t, x, 7, z, 14);
-        for (int s = -1; s <= 1; s += 2) gumbaz(t, x + s * 14, 7, z, 7);
-        eshik(t, x, z - 12, 5, 6);
-        float[][] meva = {c(.85f,.1f,.1f), c(.95f,.75f,.1f), c(.3f,.65f,.15f), c(.55f,.15f,.45f)};
-        for (int i = 0; i < 8; i++) {                           // rastalar va soyabonlar
-            float px = x - 26 + i * 7.4f;
-            if (Math.abs(px - x) < 5) continue;
-            t.quti(px, 0, z - 20, 5, 1.2f, 2.6f, 1, c(.5f,.32f,.16f), 0);
-            for (int j = 0; j < 4; j++) t.quti(px - 1.6f + j * 1.1f, 1.2f, z - 20, .9f, .6f, 1.8f, .6f, meva[(i + j) % 4], 0);
-            t.quti(px, 3.4f, z - 20, 6, .8f, 4, .4f, i % 2 == 0 ? c(.8f,.15f,.15f) : c(.1f,.45f,.75f), 0);
-            t.quti(px - 2.4f, 0, z - 20, .15f, 3.4f, .15f, 1, c(.3f,.3f,.3f), 0);
-        }
-    }
-
-    private void choyxona(Tor t, float x, float z) {
-        t.quti(x, 0, z, 30, 5.5f, 24, 1, c(.90f,.78f,.58f), 0);
-        t.quti(x, 5.5f, z, 34, 2.6f, 28, .6f, c(.12f,.45f,.32f), 0);
-        eshik(t, x, z - 12, 3.4f, 4.4f);
-        for (int s = -1; s <= 1; s += 2) {
-            t.quti(x + s * 9, .6f, z - 17, 6, .5f, 4, 1, c(.45f,.27f,.12f), 0);     // so'ri
-            t.quti(x + s * 9, 1.1f, z - 17, 5, .1f, 3, 1, c(.7f,.1f,.12f), 0);
-            t.quti(x + s * 9, 1.2f, z - 17, 1, .5f, 1, .7f, c(.95f,.95f,.98f), -1);
-        }
-    }
-
-    private void madrasa(Tor t, float x, float z) {
-        float[] g = c(.82f,.62f,.40f);
-        t.quti(x, 0, z, 30, 7, 24, 1, g, 0);
-        t.quti(x, 0, z - 12, 12, 13, 2, 1, g, 0);
-        t.quti(x, 12.6f, z - 12.2f, 13, 1, 2.4f, 1, c(.08f,.56f,.62f), -1);
-        eshik(t, x, z - 13.2f, 5, 9);
-        for (int s = -1; s <= 1; s += 2) {
-            t.quti(x + s * 14.5f, 0, z - 11.5f, 3.4f, 14, 3.4f, .65f, g, 0);
-            gumbaz(t, x + s * 14.5f, 14, z - 11.5f, 2.8f);
-            for (int i = 0; i < 2; i++) t.quti(x + s * (8 + i * 4), 1, z - 12, 2.6f, 4, .25f, .7f, c(.35f,.22f,.14f), 0);
-        }
-        gumbaz(t, x, 7, z + 2, 12);
-    }
-
-    private void salon(Tor t, float x, float z) {
-        t.quti(x, 0, z, 30, 7, 24, 1, c(.88f,.90f,.94f), 0);
-        t.quti(x, 7, z, 31, 1.4f, 25, 1, c(.80f,.08f,.10f), 0);
-        for (int i = -5; i <= 5; i++) if (i != 0) t.quti(x + i * 2.6f, .6f, z - 12, 2.3f, 5, .2f, 1, c(.30f,.55f,.75f), -1);
-        eshik(t, x, z - 12.1f, 3, 4.6f);
-    }
-
-    private void universitet(Tor t, float x, float z) {
-        t.quti(x, 0, z, 30, 13, 24, 1, c(.93f,.90f,.82f), 0);
-        derazalar(t, x, z, 30, 13, 24, new Random(9));
-        t.quti(x, 0, z - 14, 16, .6f, 4, 1, c(.7f,.7f,.7f), 0);
-        for (int i = -3; i <= 3; i++) if (i != 0) t.quti(x + i * 2.4f, .6f, z - 14.5f, .9f, 9, .9f, .9f, c(.98f,.97f,.94f), 0);
-        t.quti(x, 9.6f, z - 14, 17, 3, 4, .6f, c(.93f,.90f,.82f), 0);
-        eshik(t, x, z - 12.1f, 3.4f, 5);
-    }
-
-    private void hokimiyat(Tor t, float x, float z) {
-        t.quti(x, 0, z, 30, 11, 24, 1, c(.95f,.95f,.97f), 0);
-        derazalar(t, x, z, 30, 11, 24, new Random(11));
-        t.quti(x, 11, z, 14, 3, 12, .9f, c(.95f,.95f,.97f), 0);
-        gumbaz(t, x, 14, z, 7);
-        eshik(t, x, z - 12.1f, 3.4f, 5);
-        t.quti(x + 18, 0, z - 17, .3f, 14, .3f, 1, c(.75f,.75f,.78f), -1);    // bayroq
-        t.quti(x + 20, 12.8f, z - 17, 4, 1.1f, .1f, 1, c(.05f,.6f,.85f), .3f);
-        t.quti(x + 20, 11.7f, z - 17, 4, 1.1f, .1f, 1, c(.97f,.97f,.97f), .3f);
-        t.quti(x + 20, 10.6f, z - 17, 4, 1.1f, .1f, 1, c(.1f,.65f,.25f), .3f);
-    }
-
-    private void bog(Tor t, float x, float z, Random r) {
-        tekis(t, x - 33, z - 33, x + 33, z + 33, -.01f, c(.30f,.58f,.24f), -.3f);
-        tekis(t, x - 3, z - 33, x + 3, z + 33, .01f, c(.75f,.70f,.62f), -.3f);
-        t.quti(x, 0, z, 12, .9f, 12, .95f, c(.85f,.83f,.80f), 0);
-        t.quti(x, .9f, z, 10.5f, .1f, 10.5f, 1, c(.2f,.6f,.85f), -1);
-        t.quti(x, 1, z, 1.2f, 3, 1.2f, .5f, c(.9f,.9f,.95f), -1);
-        float[][] gul = {c(.95f,.15f,.25f), c(1,.8f,.1f), c(.95f,.4f,.75f), c(.6f,.25f,.9f), c(1,1,1)};
-        for (int i = 0; i < 420; i++) {                        // gullar shahri
-            float px = x - 30 + r.nextFloat() * 60, pz = z - 30 + r.nextFloat() * 60;
-            if (Math.abs(px - x) < 8 || (Math.abs(px - x) < 8 && Math.abs(pz - z) < 8)) continue;
-            t.quti(px, 0, pz, .12f, .5f, .12f, 1, c(.2f,.45f,.15f), 0);
-            t.quti(px, .5f, pz, .55f, .3f, .55f, 1.4f, gul[((int) ((pz - z + 30) / 8)) % 5], .25f);
-        }
-        for (int i = -1; i <= 1; i += 2)
-            for (int j = -2; j <= 2; j += 2) {
-                t.quti(x + i * 27, 0, z + j * 12, .8f, 4, .8f, .8f, c(.4f,.26f,.15f), 0);
-                t.quti(x + i * 27, 3.4f, z + j * 12, 6, 4, 6, .3f, c(.15f,.45f,.2f), 0);
             }
+        for (Dunyo.Yer y : d.yerlar) {
+            Bolak b = bolak(m, y.p[0], y.p[1]);
+            float[] rang = y.tur == 1 ? c(.12f,.30f,.42f) : c(.20f,.42f,.18f);
+            for (int i = 0; i < y.tri.length; i += 3) {
+                int a = y.tri[i], e = y.tri[i + 1], f = y.tri[i + 2];
+                b.yon.uch(p3(y.p[a*2], 0, y.p[a*2+1]), p3(y.p[e*2], 0, y.p[e*2+1]), p3(y.p[f*2], 0, y.p[f*2+1]), rang, -.3f);
+            }
+            if (y.tur == 0) daraxtlar(y);
+        }
+        maxsusBezak();
+        for (Bolak b : m.values()) { b.uy.tayyor(); b.yon.tayyor(); b.asfalt.tayyor(); b.chiziq.tayyor(); }
+        Tor z = new Tor();
+        z.tort(p3(-1900, -.1f, -1900), p3(-1900, -.1f, 1900), p3(1900, -.1f, 1900), p3(1900, -.1f, -1900), c(.30f,.29f,.25f), -.3f);
+        zamin = z.tayyor();
     }
 
-    private void vodiy(Tor t, float x, float z) {
-        tekis(t, x - 33, z - 33, x + 33, z + 33, -.01f, c(.70f,.62f,.75f), -.3f);
-        for (int s = -1; s <= 1; s += 2) {                     // darvoza va minoralar
-            t.quti(x + s * 9, 0, z - 30, 3, 11, 3, .85f, c(.55f,.2f,.7f), 0);
-            t.quti(x + s * 9, 11, z - 30, 4, 4, 4, .1f, c(1,.75f,.15f), .3f);
-            t.quti(x + s * 3.4f, 0, z + 6, 1, 17, 1, .8f, c(.85f,.85f,.9f), -1);    // charxpalak ustuni
+    private Bolak bolak(java.util.HashMap<Long, Bolak> m, float x, float z) {
+        int i = (int) Math.floor(x / KATAK), j = (int) Math.floor(z / KATAK);
+        Long k = Dunyo.katak(i, j);
+        Bolak b = m.get(k);
+        if (b == null) {
+            b = new Bolak();
+            b.x = (i + .5f) * KATAK;
+            b.z = (j + .5f) * KATAK;
+            m.put(k, b);
+            bolaklar.add(b);
         }
-        t.quti(x, 9.5f, z - 30, 17, 2, 1.4f, 1, c(1,.3f,.45f), .5f);
-        float[][] q = {c(.95f,.2f,.2f), c(.2f,.6f,.95f), c(1,.8f,.1f), c(.2f,.8f,.4f)};
-        for (int i = 0; i < 5; i++) {
-            float px = x - 24 + i * 12, pz = z + 24;
-            t.quti(px, 0, pz, 7, 4, 6, 1, q[i % 4], 0);
-            t.quti(px, 4, pz, 9, 3.5f, 8, .08f, c(.97f,.97f,.97f), 0);
+        return b;
+    }
+
+    private Bolak yaqinBolak(float x, float z) {
+        Bolak eng = bolaklar.get(0);
+        float m = 1e12f;
+        for (Bolak b : bolaklar) {
+            float d = (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z);
+            if (d < m) { m = d; eng = b; }
+        }
+        return eng;
+    }
+
+    private static void kesma(Tor t, float x0, float z0, float x1, float z1, float en, float y, float[] r, float yor) {
+        float u = (float) Math.hypot(x1 - x0, z1 - z0);
+        if (u < .1f) return;
+        float dx = (x1 - x0) / u, dz = (z1 - z0) / u, nx = -dz * en / 2, nz = dx * en / 2;
+        if (en > 2) { x0 -= dx * en * .25f; z0 -= dz * en * .25f; x1 += dx * en * .25f; z1 += dz * en * .25f; }
+        t.tort(p3(x0 + nx, y, z0 + nz), p3(x1 + nx, y, z1 + nz), p3(x1 - nx, y, z1 - nz), p3(x0 - nx, y, z0 - nz), r, yor);
+    }
+
+    private static final float[][] DEVOR = {{.80f,.70f,.55f}, {.82f,.80f,.76f}, {.66f,.46f,.34f}, {.58f,.66f,.72f}, {.80f,.62f,.48f}, {.62f,.60f,.56f}};
+    private static final float[][] TOM = {{.45f,.14f,.11f}, {.33f,.35f,.38f}, {.14f,.32f,.24f}, {.14f,.24f,.42f}, {.50f,.48f,.44f}};
+
+    private void bino(Tor t, Dunyo.Bino b) {
+        int tanlov = Math.abs((int) (b.cx * 7 + b.cz * 13));
+        float[] r = DEVOR[tanlov % DEVOR.length], tom = TOM[(tanlov / 7) % TOM.length];
+        if (b.maxsus == 3 || b.maxsus == 8) r = c(.78f,.55f,.33f);
+        if (b.maxsus == 6) r = c(.92f,.92f,.94f);
+        if (b.maxsus == 1) r = c(.82f,.64f,.42f);
+        int n = b.p.length / 2;
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            float x0 = b.p[i*2], z0 = b.p[i*2+1], x1 = b.p[j*2], z1 = b.p[j*2+1];
+            t.tort(p3(x0, 0, z0), p3(x1, 0, z1), p3(x1, b.h, z1), p3(x0, b.h, z0), r, -.6f);   // derazalar shaderda
+        }
+        boolean qiya = b.tur == 0 && b.maxsus < 0;
+        if (qiya) {
+            float[] uch = p3(b.cx, b.h + 1.4f, b.cz);
+            for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                t.uch(p3(b.p[i*2], b.h, b.p[i*2+1]), p3(b.p[j*2], b.h, b.p[j*2+1]), uch, tom, 0);
+            }
+        } else {
+            for (int i = 0; i < b.tri.length; i += 3) {
+                int a = b.tri[i], e = b.tri[i + 1], f = b.tri[i + 2];
+                t.uch(p3(b.p[a*2], b.h, b.p[a*2+1]), p3(b.p[e*2], b.h, b.p[e*2+1]), p3(b.p[f*2], b.h, b.p[f*2+1]), c(.36f,.36f,.39f), 0);
+            }
+            if (b.tur == 1) for (int i = 0; i < n; i++) {
+                int j = (i + 1) % n;
+                t.tort(p3(b.p[i*2], b.h, b.p[i*2+1]), p3(b.p[j*2], b.h, b.p[j*2+1]), p3(b.p[j*2], b.h + .7f, b.p[j*2+1]), p3(b.p[i*2], b.h + .7f, b.p[i*2+1]), tom, 0);
+            }
         }
     }
 
-    private void aeroport(Tor t, float x, float z) {
-        tekis(t, x - 33, z - 33, x + 33, z + 33, -.01f, c(.45f,.46f,.48f), -.3f);
-        t.quti(x, 0, z + 10, 40, 6, 8, 1, c(.85f,.88f,.92f), 0);
-        for (int i = -8; i <= 8; i++) t.quti(x + i * 2.3f, 1.5f, z + 5.9f, 1.8f, 3, .2f, 1, c(.3f,.6f,.85f), -1);
-        t.quti(x + 26, 0, z + 14, 3, 18, 3, .7f, c(.85f,.85f,.88f), 0);
-        t.quti(x + 26, 18, z + 14, 5, 2.6f, 5, 1.2f, c(.2f,.5f,.7f), -1);
+    private void daraxtlar(Dunyo.Yer y) {
+        float x0 = 1e9f, x1 = -1e9f, z0 = 1e9f, z1 = -1e9f;
+        for (int i = 0; i < y.p.length; i += 2) {
+            x0 = Math.min(x0, y.p[i]); x1 = Math.max(x1, y.p[i]); z0 = Math.min(z0, y.p[i+1]); z1 = Math.max(z1, y.p[i+1]);
+        }
+        int soni = (int) Math.min(160, (x1 - x0) * (z1 - z0) / 160);
+        for (int k = 0; k < soni; k++) {
+            float x = x0 + tasodif.nextFloat() * (x1 - x0), z = z0 + tasodif.nextFloat() * (z1 - z0);
+            boolean ich = false;
+            for (int i = 0, j = y.p.length - 2; i < y.p.length; j = i, i += 2)
+                if ((y.p[i+1] > z) != (y.p[j+1] > z) && x < (y.p[j] - y.p[i]) * (z - y.p[i+1]) / (y.p[j+1] - y.p[i+1]) + y.p[i]) ich = !ich;
+            if (ich) daraxt(x, z, .7f + tasodif.nextFloat() * .5f);
+        }
+    }
+
+    private void daraxt(float x, float z, float s) {
+        Tor t = yaqinBolak(x, z).uy;
+        Shakl.naycha(t, x, z, new float[][]{{0, .25f*s, .25f*s}, {2.6f*s, .16f*s, .16f*s}}, c(.30f,.20f,.12f), 0, 6);
+        float[] y = c(.10f + tasodif.nextFloat()*.08f, .30f + tasodif.nextFloat()*.15f, .14f);
+        Shakl.naycha(t, x, z, new float[][]{{2.0f*s, .5f*s, .5f*s}, {2.8f*s, 1.9f*s, 1.9f*s}, {4.0f*s, 1.7f*s, 1.7f*s}, {5.2f*s, .3f*s, .3f*s}}, y, 0, 8);
+    }
+
+    private void gumbaz(Tor t, float x, float y, float z, float r) {
+        Shakl.naycha(t, x, z, new float[][]{{y, r*.9f, r*.9f}, {y+r*.6f, r*.9f, r*.9f}}, c(.85f,.75f,.55f), 0, 16);
+        Shakl.naycha(t, x, z, new float[][]{{y+r*.6f, r, r}, {y+r*1.1f, r*.98f, r*.98f}, {y+r*1.6f, r*.7f, r*.7f}, {y+r*1.95f, r*.25f, r*.25f}, {y+r*2.3f, .05f, .05f}},
+                c(.06f,.55f,.62f), -1, 16);
+    }
+
+    /** mashhur binolarga gumbaz, ustun va bayroqlar; eshiklar */
+    private void maxsusBezak() {
+        for (Dunyo.Bino b : o.d.binolar) {
+            if (b.maxsus < 0) continue;
+            Tor t = yaqinBolak(b.cx, b.cz).uy;
+            int m = b.maxsus;
+            if (m == 1 || m == 3 || m == 8) gumbaz(t, b.cx, b.h, b.cz, m == 1 ? 5 : 3.6f);
+            if (m == 3 || m == 8)
+                for (int i = 0; i < b.p.length / 2; i += Math.max(1, b.p.length / 8)) gumbaz(t, b.p[i*2], b.h - .5f, b.p[i*2+1], 1);
+            if (m == 6) {
+                gumbaz(t, b.cx, b.h, b.cz, 2.6f);
+                t.quti(b.cx + 4, b.h, b.cz, .12f, 6, .12f, 1, c(.8f,.8f,.8f), -1);
+                float[][] bayroq = {c(.05f,.6f,.85f), c(.97f,.97f,.97f), c(.1f,.65f,.25f)};
+                for (int i = 0; i < 3; i++) t.quti(b.cx + 5.3f, b.h + 5.2f - i * .5f, b.cz, 2.4f, .5f, .06f, 1, bayroq[i], .3f);
+            }
+        }
+    }
+
+    // ---------- yozuvlar ----------
+    private int rasmYoz(String s, int rang, int[] kenglik) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTextSize(44);
+        p.setFakeBoldText(true);
+        int w = 512;
+        while (p.measureText(s) > w - 24) p.setTextSize(p.getTextSize() - 2);
+        kenglik[0] = (int) p.measureText(s) + 24;
+        Bitmap b = Bitmap.createBitmap(w, 64, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        p.setColor(0xD0080A14);
+        cv.drawRect(0, 0, kenglik[0], 64, p);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(4);
+        p.setColor(rang);
+        cv.drawRect(3, 3, kenglik[0] - 3, 61, p);
+        p.setStyle(Paint.Style.FILL);
+        p.setShadowLayer(9, 0, 0, rang);
+        cv.drawText(s, 12, 47, p);
+        int[] id = new int[1];
+        GLES20.glGenTextures(1, id, 0);
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0]);
+        parametr();
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, b, 0);
+        b.recycle();
+        return id[0];
+    }
+
+    private static void parametr() {
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
+    }
+
+    private void yozuvYasa() {
+        int[] ranglar = {0xFFFF3B6B, 0xFF33E6FF, 0xFFFFD23B, 0xFF5BFF7A, 0xFFC27BFF, 0xFFFF8A2A};
+        yozuvlar.clear();
+        ArrayList<String> nom = new ArrayList<>();
+        ArrayList<float[]> joy = new ArrayList<>();
+        for (int i = 0; i < Dunyo.JOY.length; i++) { nom.add(Dunyo.JOY[i].toUpperCase()); joy.add(o.d.markaz[i]); }
+        for (Dunyo.Joy j : o.d.joylar) {
+            float[] k = o.d.yolNuqtasi(j.x, j.z);
+            float dx = j.x - k[0], dz = j.z - k[1], u = (float) Math.max(1, Math.hypot(dx, dz));
+            float q = Math.min(u, 8);
+            nom.add(j.nomi);
+            joy.add(new float[]{k[0] + dx / u * q, k[1] + dz / u * q});
+        }
+        int[] w = new int[1];
+        for (int i = 0; i < nom.size(); i++) {
+            Yozuv y = new Yozuv();
+            y.rasm = rasmYoz(nom.get(i), ranglar[i % ranglar.length], w);
+            y.eni = w[0] / 512f;
+            y.x = joy.get(i)[0];
+            y.z = joy.get(i)[1];
+            yozuvlar.add(y);
+        }
+    }
+
+    private void yozuvChiz(boolean aks, float kx, float kz) {
+        GLES20.glUseProgram(neon);
+        GLES20.glUniformMatrix4fv(nM, 1, false, pv, 0);
+        GLES20.glUniform1f(nK, aks ? .5f : 1);
+        GLES20.glUniform1i(nT, 0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        massiv(nP, nU);
+        float rx = view[0], rz = view[8];
+        for (Yozuv y : yozuvlar) {
+            float d = (float) Math.hypot(y.x - kx, y.z - kz);
+            if (d > 110 || d < 4) continue;
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, y.rasm);
+            float yarim = 4 * y.eni, past = 4.6f, tepa = 5.6f;
+            belgi.clear();
+            for (int[] e : Q) {
+                float h = e[1] < 0 ? past : tepa;
+                belgi.put(y.x + rx * yarim * e[0]).put(aks ? -h : h).put(y.z + rz * yarim * e[0])
+                     .put(e[0] < 0 ? 0 : y.eni).put(e[1] < 0 ? 1 : 0);
+            }
+            belgi.position(0);
+            GLES20.glVertexAttribPointer(nP, 3, GLES20.GL_FLOAT, false, 20, belgi);
+            belgi.position(3);
+            GLES20.glVertexAttribPointer(nU, 2, GLES20.GL_FLOAT, false, 20, belgi);
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6);
+        }
     }
 
     // ---------- ichki xonalar ----------
@@ -269,7 +310,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         t.quti(-7.5f, 0, -12.3f, 10, 7, .6f, 1, dv[i], 0);
         t.quti(7.5f, 0, -12.3f, 10, 7, .6f, 1, dv[i], 0);
         for (int s = -1; s <= 1; s += 2) t.quti(s * 6, 2.6f, 11.9f, 4, 2.6f, .1f, 1, c(.6f,.85f,1), .8f);
-        for (Dunyo.Nuqta n : o.d.ichNuqta[i])                  // ish joylari gilamchasi
+        for (Dunyo.Nuqta n : o.d.ichNuqta[i])
             tekis(t, n.x - 1.4f, n.z - 1.4f, n.x + 1.4f, n.z + 1.4f, .03f, n.amal == Dunyo.CHIQ ? c(.2f,.8f,.3f) : c(1,.8f,.15f), .6f);
         float[] yog = c(.45f,.27f,.12f);
         if (i == 0) {
@@ -281,18 +322,18 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             for (int s = -1; s <= 1; s += 2) {
                 t.quti(s * 8, 0, 7, 8, 1.4f, 3, 1, yog, 0);
                 for (int j = 0; j < 7; j++)
-                    for (int k = 0; k < 3; k++) t.quti(s * 8 - 3.2f + j * 1.05f, 1.4f, 6.2f + k * .8f, .7f, .6f, .7f, .5f, m[(j / 2) % 4], 0);
+                    for (int k = 0; k < 3; k++) Shakl.naycha(t, s * 8 - 3.2f + j * 1.05f, 6.2f + k * .8f,
+                            new float[][]{{1.4f, .2f, .2f}, {1.65f, .38f, .38f}, {1.95f, .15f, .15f}}, m[(j / 2) % 4], 0, 8);
             }
         } else if (i == 2) {
-            t.quti(-8, 0, 8, 5, 1.6f, 3, 1, c(.6f,.3f,.2f), 0); t.quti(-8, 1.6f, 8, 3, 1.2f, 3, 1.3f, c(.1f,.1f,.11f), -1);
+            t.quti(-8, 0, 8, 5, 1.6f, 3, 1, c(.6f,.3f,.2f), 0); gumbaz(t, -8, .6f, 8, 1);
             t.quti(-8, .2f, 6.4f, 2, .8f, .3f, .4f, c(1,.5f,.05f), 1);
             for (int s = 0; s <= 1; s++) { t.quti(3 + s * 6, 0, 9, 4.4f, .8f, 3.6f, 1, yog, 0); t.quti(3 + s * 6, .8f, 9, 1.4f, .3f, 1.4f, 1.3f, c(.95f,.9f,.6f), 0); }
         } else if (i == 3) {
             for (int s = -1; s <= 1; s += 2)
-                for (int j = -1; j <= 1; j++) { t.quti(s * 9, 0, j * 6, 1, 5.5f, 1, .75f, yog, 0); t.quti(s * 9, 5.5f, j * 6, 2, .6f, 2, 1.3f, c(.08f,.56f,.62f), 0); }
+                for (int j = -1; j <= 1; j++) Shakl.naycha(t, s * 9, j * 6, new float[][]{{0, .6f, .6f}, {.5f, .35f, .35f}, {5.5f, .3f, .3f}, {6.2f, 1, 1}}, yog, 0, 10);
             t.quti(0, 0, 9, 3, 1, 3, .9f, c(.2f,.6f,.85f), -1); tekis(t, -4, -6, 4, 7, .02f, c(.6f,.1f,.1f), 0);
         } else if (i == 4) {
-            t.quti(-7, .2f, 7, 3, 1, 5, .9f, c(.95f,.7f,.05f), -1); t.quti(-7, 1.2f, 6.6f, 2.4f, .9f, 2.4f, .6f, c(.1f,.16f,.26f), -1);
             t.quti(7, 0, 8, 6, 1.3f, 2, 1, c(.8f,.1f,.1f), 0);
         } else if (i == 5) {
             t.quti(0, 1.6f, 11.8f, 10, 3, .2f, 1, c(.08f,.3f,.2f), 0);
@@ -305,75 +346,52 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         return t.tayyor();
     }
 
-    private void jismlarYasa() {
-        for (int i = 0; i < 6; i++) {
-            float[] r = MRANG[i];
-            Tor t = new Tor();
-            Shakl.kuzov(t, new float[][]{{-2.1f,.80f,.55f,1.05f}, {-1.8f,1.05f,.42f,1.18f}, {-.8f,1.08f,.40f,1.16f}, {.6f,1.06f,.40f,1.12f},
-                    {1.5f,1.02f,.42f,.98f}, {2.0f,.85f,.46f,.82f}, {2.25f,.55f,.52f,.70f}}, r, -1);
-            Shakl.kuzov(t, new float[][]{{-1.55f,.60f,1.02f,1.20f}, {-1.0f,.80f,1.02f,1.74f}, {-.2f,.82f,1.02f,1.82f}, {.4f,.76f,1.02f,1.62f}, {1.05f,.62f,1.0f,1.12f}},
-                    c(.10f,.16f,.26f), -1);
-            Shakl.kuzov(t, new float[][]{{-.95f,.55f,1.70f,1.80f}, {-.2f,.62f,1.76f,1.88f}, {.25f,.52f,1.66f,1.76f}}, r, -1);
-            for (int s = -1; s <= 1; s += 2) {
-                t.quti(s*.55f, .66f, 2.17f, .34f, .16f, .06f, 1, c(1,.97f,.7f), 1);
-                t.quti(s*.5f, .78f, -2.12f, .42f, .16f, .06f, 1, c(1,.1f,.05f), .8f);
-            }
-            t.quti(0, .56f, -2.14f, .78f, .18f, .04f, 1, c(.93f,.94f,.96f), .7f);
-            korpus[i] = t.tayyor();
+    private static void tekis(Tor t, float x0, float z0, float x1, float z1, float y, float[] r, float yor) {
+        t.tort(p3(x0,y,z0), p3(x0,y,z1), p3(x1,y,z1), p3(x1,y,z0), r, yor);
+    }
 
+    // ---------- odamlar va mashinalar ----------
+    private void jismlarYasa() {
+        for (int m = 0; m < 8; m++) for (int r = 0; r < 6; r++) korpus[m][r] = Mashinalar.yasa(m, r);
+        gildirak = Mashinalar.gildirak();
+        float[] teri = c(.82f,.58f,.42f), shim = c(.10f,.12f,.18f), tufli = c(.05f,.04f,.04f);
+        for (int i = 0; i < 6; i++) {
             Tor b = new Tor();
-            b.quti(0, 1.0f, 0, .85f, 1.0f, .48f, 1.08f, KIYIM[i], 0);
+            Shakl.naycha(b, 0, 0, new float[][]{{.88f, .19f, .13f}, {1.0f, .21f, .14f}, {1.22f, .19f, .13f}, {1.42f, .25f, .15f}, {1.52f, .22f, .13f}, {1.57f, .08f, .08f}}, KIYIM[i], 0, 14);
+            Shakl.naycha(b, 0, 0, new float[][]{{1.55f, .07f, .07f}, {1.63f, .07f, .07f}}, teri, 0, 10);
             tana[i] = b.tayyor();
         }
-        Tor w = new Tor();
-        float[] qora = c(.07f,.07f,.08f), disk = c(.75f,.77f,.8f);
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI / 6, b = (i + 1) * Math.PI / 6;
-            float y1 = (float) Math.cos(a)*.52f, z1 = (float) Math.sin(a)*.52f, y2 = (float) Math.cos(b)*.52f, z2 = (float) Math.sin(b)*.52f;
-            w.tort(c(-.25f,y1,z1), c(.25f,y1,z1), c(.25f,y2,z2), c(-.25f,y2,z2), qora, 0);
-            for (int s = -1; s <= 1; s += 2) {
-                w.uch(c(s*.26f,0,0), c(s*.26f,y1*.65f,z1*.65f), c(s*.26f,y2*.65f,z2*.65f), i % 4 == 0 ? qora : disk, 0);
-                w.uch(c(s*.25f,0,0), c(s*.25f,y1,z1), c(s*.25f,y2,z2), qora, 0);
-            }
-        }
-        gildirak = w.tayyor();
-        Tor t = new Tor();                                   // oyoq va qo'l yelka/sondan osilgan
-        t.quti(0, -1.0f, 0, .32f, 1.0f, .34f, 1, c(.13f,.15f,.22f), 0);
-        t.quti(0, -1.0f, .08f, .34f, .18f, .5f, 1, c(.05f,.04f,.04f), 0);
+        Tor t = new Tor();
+        Shakl.naycha(t, 0, 0, new float[][]{{1.60f, .06f, .07f}, {1.66f, .12f, .13f}, {1.77f, .135f, .145f}, {1.87f, .11f, .12f}}, teri, 0, 14);
+        Shakl.naycha(t, 0, -.015f, new float[][]{{1.84f, .14f, .15f}, {1.90f, .13f, .14f}, {1.96f, .07f, .08f}, {1.98f, .01f, .01f}}, c(.06f,.06f,.08f), 0, 14);
+        Shakl.naycha(t, 0, -.015f, new float[][]{{1.855f, .146f, .156f}, {1.875f, .146f, .156f}}, c(.95f,.95f,.95f), .2f, 14);   // do'ppi
+        for (int s = -1; s <= 1; s += 2) t.quti(s * .05f, 1.77f, .14f, .03f, .025f, .02f, 1, tufli, 0);
+        t.quti(0, 1.70f, .145f, .035f, .06f, .04f, .5f, teri, 0);
+        bosh = t.tayyor();
+        t = new Tor();
+        Shakl.naycha(t, 0, 0, new float[][]{{-.88f, .065f, .07f}, {-.48f, .08f, .085f}, {0, .11f, .12f}}, shim, 0, 10);
+        t.quti(0, -.94f, .06f, .15f, .09f, .28f, .85f, tufli, 0);
         oyoq = t.tayyor();
         t = new Tor();
-        t.quti(0, -.85f, 0, .22f, .85f, .26f, 1, c(.85f,.62f,.46f), 0);
+        Shakl.naycha(t, 0, 0, new float[][]{{-.62f, .035f, .035f}, {-.3f, .05f, .05f}, {0, .075f, .075f}}, teri, 0, 8);
         qol = t.tayyor();
         t = new Tor();
-        t.quti(0, 2.02f, 0, .55f, .55f, .52f, .92f, c(.87f,.64f,.47f), 0);
-        t.quti(0, 2.5f, 0, .62f, .26f, .60f, .75f, c(.07f,.07f,.09f), 0);      // do'ppi
-        t.quti(0, 2.52f, 0, .635f, .07f, .615f, 1, c(.95f,.95f,.95f), .2f);
-        for (int s = -1; s <= 1; s += 2) t.quti(s * .13f, 2.3f, .265f, .08f, .06f, .02f, 1, c(.08f,.05f,.03f), 0);
-        bosh = t.tayyor();
-        t = new Tor();                                       // maqsad nuri
-        t.quti(0, 0, 0, 2.4f, 26, 2.4f, .3f, c(1,.85f,.1f), 1);
+        Shakl.naycha(t, 0, 0, new float[][]{{0, 1.1f, 1.1f}, {24, .3f, .3f}}, c(1,.85f,.1f), 1, 8);
         nur = t.tayyor();
-        t = new Tor();                                       // charxpalak g'ildiragi (o'qi z)
-        kabina = new Tor();
+        t = new Tor();                                       // charxpalak
         for (int i = 0; i < 24; i++) {
             double a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
             float x1 = (float) Math.cos(a) * 14, y1 = (float) Math.sin(a) * 14, x2 = (float) Math.cos(b) * 14, y2 = (float) Math.sin(b) * 14;
-            t.tort(c(x1,y1,0), c(x2,y2,0), c(x2*.95f,y2*.95f,0), c(x1*.95f,y1*.95f,0), c(.95f,.3f,.5f), .6f);
+            t.tort(c(x1,y1,0), c(x2,y2,0), c(x2*.95f,y2*.95f,0), c(x1*.95f,y1*.95f,0), c(.95f,.3f,.5f), .7f);
             if (i % 3 == 0) t.tort(c(-y1*.012f,x1*.012f,0), c(y1*.012f,-x1*.012f,0), c(x1+y1*.012f,y1-x1*.012f,0), c(x1-y1*.012f,y1+x1*.012f,0), c(.9f,.9f,.95f), -1);
         }
         charx = t.tayyor();
-        kabina.quti(0, -1.6f, 0, 2.2f, 1.8f, 2.2f, .7f, c(.2f,.7f,.95f), .3f);
+        kabina = new Tor();
+        kabina.quti(0, -1.6f, 0, 2.2f, 1.8f, 2.2f, .7f, c(.2f,.7f,.95f), .5f);
         kabina.tayyor();
-        Tor s = new Tor();
-        float[] oq = c(.94f,.95f,.98f);
-        Shakl.kuzov(s, new float[][]{{-9,.3f,.6f,1.4f}, {-6,1.2f,-.2f,2.0f}, {5,1.5f,-.4f,2.4f}, {8,1.0f,0,1.9f}, {9.5f,.2f,.7f,1.1f}}, oq, -1);
-        s.quti(0, .6f, .5f, 20, .25f, 3, 1, oq, -1);
-        s.quti(0, 1.2f, -7.8f, 7, .2f, 1.6f, 1, oq, -1);
-        s.quti(0, 1.5f, -8, .25f, 3.4f, 2, .6f, c(.05f,.55f,.8f), 0);
-        samolyot = s.tayyor();
     }
 
-    // ---------- kadr ----------
+    // ---------- tayyorlash ----------
     @Override
     public void onSurfaceCreated(GL10 gl, EGLConfig cfg) {
         prog = Shakl.dastur(Shakl.VS, Shakl.FS);
@@ -383,16 +401,27 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         prog2 = Shakl.dastur(Shakl.VS2, Shakl.FS2);
         bP = GLES20.glGetAttribLocation(prog2, "aP"); bU = GLES20.glGetAttribLocation(prog2, "aU"); bC = GLES20.glGetAttribLocation(prog2, "aC");
         bM = u(prog2, "uM"); bD = u(prog2, "uD");
+        neon = Shakl.dastur(Shakl.VSN, Shakl.FSN);
+        nP = GLES20.glGetAttribLocation(neon, "aP"); nU = GLES20.glGetAttribLocation(neon, "aU");
+        nM = u(neon, "uM"); nT = u(neon, "uT"); nK = u(neon, "uK");
         osm = Shakl.dastur(Shakl.VSO, Shakl.FSO);
         oP = GLES20.glGetAttribLocation(osm, "aP");
         oOng = u(osm, "uOng"); oTepaV = u(osm, "uTepaV"); oOld = u(osm, "uOld"); oUf = u(osm, "uUfq"); oTep = u(osm, "uTepa");
         oQuyosh = u(osm, "uQuyosh"); oVaqt = u(osm, "uVaqt");
+        kino = Shakl.dastur(Shakl.VSK, Shakl.FSK);
+        kP = GLES20.glGetAttribLocation(kino, "aP");
+        kT = u(kino, "uT"); kTez = u(kino, "uTez"); kPx = u(kino, "uPx");
         ekran.clear();
         ekran.put(new float[]{-1,-1, 1,-1, 1,1, -1,-1, 1,1, -1,1});
+        fbo = 0;
         Matrix.setIdentityM(birlik, 0);
+        for (float[] q : yogin) { q[0] = tasodif.nextFloat() * 50 - 25; q[1] = tasodif.nextFloat() * 18; q[2] = tasodif.nextFloat() * 50 - 25; }
+        bolaklar.clear();
+        chiroqlar.clear();
         shaharYasa();
         for (int i = 0; i < 7; i++) xonalar[i] = xonaYasa(i);
         jismlarYasa();
+        yozuvYasa();
         oldin = System.nanoTime();
     }
 
@@ -400,8 +429,30 @@ class Chizuvchi implements GLSurfaceView.Renderer {
 
     @Override
     public void onSurfaceChanged(GL10 gl, int w, int h) {
-        GLES20.glViewport(0, 0, w, h);
-        Matrix.perspectiveM(proj, 0, 62, (float) w / h, 1f, 900);
+        eni = w;
+        boyi = h;
+        Matrix.perspectiveM(proj, 0, 62, (float) w / h, .8f, 900);
+        float k = Math.min(1f, 760f / h);
+        feni = (int) (w * k);
+        fboyi = (int) (h * k);
+        int[] id = new int[1];
+        GLES20.glGenTextures(1, id, 0);
+        rasm = id[0];
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rasm);
+        GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGB, feni, fboyi, 0, GLES20.GL_RGB, GLES20.GL_UNSIGNED_BYTE, null);
+        parametr();
+        GLES20.glGenRenderbuffers(1, id, 0);
+        int chuqur = id[0];
+        GLES20.glBindRenderbuffer(GLES20.GL_RENDERBUFFER, chuqur);
+        String ext = GLES20.glGetString(GLES20.GL_EXTENSIONS);
+        GLES20.glRenderbufferStorage(GLES20.GL_RENDERBUFFER, ext != null && ext.contains("GL_OES_depth24") ? 0x81A6 : GLES20.GL_DEPTH_COMPONENT16, feni, fboyi);
+        GLES20.glGenFramebuffers(1, id, 0);
+        fbo = id[0];
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo);
+        GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, rasm, 0);
+        GLES20.glFramebufferRenderbuffer(GLES20.GL_FRAMEBUFFER, GLES20.GL_DEPTH_ATTACHMENT, GLES20.GL_RENDERBUFFER, chuqur);
+        if (GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER) != GLES20.GL_FRAMEBUFFER_COMPLETE) fbo = 0;
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
     }
 
     private static void massiv(int... yoq) {
@@ -409,6 +460,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         for (int i : yoq) GLES20.glEnableVertexAttribArray(i);
     }
 
+    // ---------- kadr ----------
     @Override
     public void onDrawFrame(GL10 gl) {
         long t = System.nanoTime();
@@ -416,38 +468,40 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         oldin = t;
         vaqt += dt;
         if (o.yurdi) o.yangila(dt);
-        synchronized (o) { chiz3d(); }
+        synchronized (o) { kadr(dt); }
     }
 
-    private void chiz3d() {
+    private void kadr(float dt) {
         boolean ich = o.xona >= 0;
         float s = (float) Math.sin(o.kam), cs = (float) Math.cos(o.kam);
-        float px = o.men.x, pz = o.men.z, kx, ky, kz, qx, qy, qz;
-        float masofa = o.mingan != null ? 11 : ich ? 9 : 8;
-        kx = px - s * masofa; kz = pz - cs * masofa; ky = o.mingan != null ? 5 : ich ? 6.5f : 4.6f;
-        qx = px + s * 3; qy = 1.8f; qz = pz + cs * 3;
+        float px = o.men.x, pz = o.men.z;
+        float masofa = o.mingan != null ? 7.5f : ich ? 8 : 5;
+        float kx = px - s * masofa, kz = pz - cs * masofa, ky = o.mingan != null ? 3.1f : ich ? 5.5f : 3.0f;
+        float qx = px + s * 4, qy = 1.3f, qz = pz + cs * 4;
         if (ich) { kx = Math.max(-11.5f, Math.min(11.5f, kx)); kz = Math.max(-11.5f, Math.min(11.5f, kz)); }
-        float charxB = vaqt * .32f;
-        if (o.uchish > 0 && o.uchishTur == 0) {                 // charxpalakdan ko'rinish
-            float a = (20 - o.uchish) / 20 * 6.283f - 1.5708f;
-            kx = 120 + (float) Math.cos(a) * 14; ky = 17 + (float) Math.sin(a) * 14; kz = 124;
-            qx = 30; qy = 3; qz = 20;
+        else if (o.uchish <= 0) {                        // kamera bino ichiga kirmasin
+            float[] p = {kx, kz};
+            if (o.d.devorToqnash(p, 1)) { kx = p[0]; kz = p[1]; ky += 1.2f; }
         }
-        float sx = 0, sy = 0, sz = 0, sb = 0;
-        if (o.uchish > 0 && o.uchishTur == 1) {                 // samolyot sayri
-            float a = (30 - o.uchish) / 30 * 6.283f;
-            float balan = 45 * (float) Math.min(1, Math.min(o.uchish, 30 - o.uchish) / 6.0) + 3;
-            sx = (float) Math.cos(a) * 140; sz = (float) Math.sin(a) * 140; sy = balan; sb = -a;
-            float fx = (float) Math.sin(sb), fz = (float) Math.cos(sb);
-            kx = sx - fx * 26; ky = sy + 9; kz = sz - fz * 26; qx = sx + fx * 6; qy = sy - 3; qz = sz + fz * 6;
+        float[] park = o.d.markaz[7];
+        float charxX = park[0] + 6, charxZ = park[1] + 18;
+        if (o.uchish > 0) {
+            float a = (20 - o.uchish) / 20 * 6.283f - 1.5708f;
+            kx = charxX + (float) Math.cos(a) * 14; ky = 17 + (float) Math.sin(a) * 14; kz = charxZ - 2;
+            qx = charxX - 120; qy = 3; qz = charxZ + 80;
         }
         Matrix.setLookAtM(view, 0, kx, ky, kz, qx, qy, qz, 0, 1, 0);
         Matrix.multiplyMM(pv, 0, proj, 0, view, 0);
-        boolean kech = o.kech;
-        float[] past = kech ? c(.90f,.62f,.50f) : c(.75f,.87f,.98f), tepa = kech ? c(.20f,.22f,.44f) : c(.22f,.50f,.92f);
+        boolean kech = o.kech, yomgir = o.yomgir && !ich;
+        float[] past = kech ? (yomgir ? c(.17f,.17f,.27f) : c(.55f,.36f,.40f)) : (yomgir ? c(.62f,.67f,.75f) : c(.75f,.87f,.98f));
+        float[] tepa = kech ? c(.02f,.04f,.11f) : (yomgir ? c(.38f,.44f,.55f) : c(.22f,.50f,.92f));
+        float nam = ich ? 0 : yomgir ? 1 : .12f;
+
+        GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo);
+        GLES20.glViewport(0, 0, fbo == 0 ? eni : feni, fbo == 0 ? boyi : fboyi);
+        GLES20.glDepthMask(true);
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT | GLES20.GL_DEPTH_BUFFER_BIT);
 
-        // osmon
         GLES20.glDisable(GLES20.GL_DEPTH_TEST);
         GLES20.glUseProgram(osm);
         float ty = 1 / proj[5], tx = 1 / proj[0];
@@ -456,7 +510,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         GLES20.glUniform3f(oOld, -view[2], -view[6], -view[10]);
         GLES20.glUniform3f(oUf, past[0], past[1], past[2]);
         GLES20.glUniform3f(oTep, tepa[0], tepa[1], tepa[2]);
-        GLES20.glUniform1f(oQuyosh, kech ? 1 : .4f);
+        GLES20.glUniform1f(oQuyosh, yomgir ? 0 : kech ? 1 : .4f);
         GLES20.glUniform1f(oVaqt, vaqt);
         massiv(oP);
         ekran.position(0);
@@ -467,41 +521,143 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         GLES20.glUseProgram(prog);
         GLES20.glUniform3f(uTuman, past[0], past[1], past[2]);
         GLES20.glUniform3f(uOsmon, tepa[0], tepa[1], tepa[2]);
-        GLES20.glUniform1f(uNur, ich ? 1.05f : kech ? .85f : 1.05f);
-        GLES20.glUniform1f(uNam, 0);
-        GLES20.glUniform1f(uAks, 0);
+        GLES20.glUniform1f(uNur, ich ? 1.05f : kech ? .62f : 1.05f);
+        GLES20.glUniform1f(uNam, nam);
         GLES20.glUniform1f(uChaq, 0);
         GLES20.glUniform3f(uKoz, kx, ky, kz);
+        GLES20.glUniform1f(Shakl.uKech(prog), ich ? 0 : kech ? 1 : 0);
 
-        Matrix.setIdentityM(model, 0);
-        chiz(ich ? xonalar[o.xona] : shahar, model);
         if (ich) {
-            odam(px, pz, o.men.a, o.men.qadam, o.kiyim);
+            GLES20.glUniform1f(uAks, 0);
+            Matrix.setIdentityM(model, 0);
+            chiz(xonalar[o.xona], model);
+            odam(px, pz, o.men.a, o.men.qadam, o.kiyim, false);
+            if (o.xona == 4) { joyla(-7, 0, 7, vaqt * .4f); chiz(korpus[6][3], model); gildiraklar(6, 0); }
         } else {
-            for (Oyin.Mashina m : o.mashinalar) if (Math.hypot(m.x - kx, m.z - kz) < 200) mashina(m);
-            for (Oyin.Odam p : o.odamlar) if (Math.hypot(p.x - kx, p.z - kz) < 100) odam(p.x, p.z, p.a, p.qadam, p.rang);
-            if (o.mingan == null && o.uchish <= 0) odam(px, pz, o.men.a, o.men.qadam, o.kiyim);
-            joyla(120, 17, 126, 0);                             // charxpalak
-            Matrix.rotateM(model, 0, charxB * 57.3f, 0, 0, 1);
+            if (nam > .5f) {                               // 1) ho'l yo'ldagi aks
+                GLES20.glUniform1f(uAks, 1);
+                sahna(true, kx, kz, 130, 70);
+                yozuvAralash(true, kx, kz);
+                GLES20.glUseProgram(prog);
+            }
+            GLES20.glUniform1f(uAks, 0);
+            GLES20.glEnable(GLES20.GL_BLEND);               // 2) yer qatlamlari
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+            GLES20.glDepthMask(false);
+            Matrix.setIdentityM(model, 0);
+            chiz(zamin, model);
+            for (Bolak b : bolaklar) if (yaqin(b, kx, kz, 330)) chiz(b.yon, model);
+            for (Bolak b : bolaklar) if (yaqin(b, kx, kz, 330)) chiz(b.asfalt, model);
+            for (Bolak b : bolaklar) if (yaqin(b, kx, kz, 250)) chiz(b.chiziq, model);
+            zarra.clear();
+            zSoni = 0;
+            for (Oyin.Mashina m : o.mashinalar)
+                if (Math.hypot(m.x - px, m.z - pz) < 60) soya(m.x, m.z, m.a, Mashinalar.eni(m.model) * .72f, Mashinalar.uzun(m.model) * .62f, .75f);
+            tashla(GLES20.GL_TRIANGLES, 1);
+            GLES20.glDisable(GLES20.GL_BLEND);
+            GLES20.glDepthMask(true);
+            GLES20.glUseProgram(prog);                      // 3) haqiqiy dunyo
+            sahna(false, kx, kz, 360, 140);
+            joyla(charxX, 17, charxZ, 0);
+            Matrix.rotateM(model, 0, vaqt * 18, 0, 0, 1);
             chiz(charx, model);
             for (int i = 0; i < 8; i++) {
-                double a = charxB + i * Math.PI / 4;
-                joyla(120 + (float) Math.cos(a) * 14, 17 + (float) Math.sin(a) * 14, 126, 0);
+                double a = vaqt * .314 + i * Math.PI / 4;
+                joyla(charxX + (float) Math.cos(a) * 14, 17 + (float) Math.sin(a) * 14, charxZ, 0);
                 chiz(kabina, model);
             }
-            if (o.uchish > 0 && o.uchishTur == 1) joyla(sx, sy, sz, sb); else joyla(120, 1, -58, 1.5708f);
-            chiz(samolyot, model);
-            if (o.nishon != null) { joyla(o.nishon[0], 3 + (float) Math.sin(vaqt * 3), o.nishon[1], vaqt); chiz(nur, model); }
-            belgilar();
+            if (o.nishon != null) { joyla(o.nishon[0], 0, o.nishon[1], vaqt); chiz(nur, model); }
+            for (Dunyo.Nuqta n : o.d.tashqi) {
+                joyla(n.x, 2.6f + (float) Math.sin(vaqt * 2) * .2f, n.z, vaqt * 2);
+                Matrix.scaleM(model, 0, .3f, .035f, .3f);
+                chiz(nur, model);
+            }
+            yozuvAralash(false, kx, kz);
+            effektlar(dt, kx, kz, yomgir, kech);
+        }
+
+        if (fbo != 0) {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0);
+            GLES20.glViewport(0, 0, eni, boyi);
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST);
+            GLES20.glUseProgram(kino);
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, rasm);
+            GLES20.glUniform1i(kT, 0);
+            float tez = o.mingan == null ? 0 : Math.min(1, Math.abs(o.mingan.v) / 40);
+            GLES20.glUniform1f(kTez, tez * tez);
+            GLES20.glUniform2f(kPx, 1f / feni, 1f / fboyi);
+            massiv(kP);
+            ekran.position(0);
+            GLES20.glVertexAttribPointer(kP, 2, GLES20.GL_FLOAT, false, 8, ekran);
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, 6);
         }
     }
 
-    /** eshiklar ustidagi aylanuvchi belgilar */
-    private void belgilar() {
-        for (Dunyo.Nuqta n : o.d.tashqi) {
-            joyla(n.x, 4.4f + (float) Math.sin(vaqt * 2) * .3f, n.z, vaqt * 2);
-            Matrix.scaleM(model, 0, .35f, .045f, .35f);
-            chiz(nur, model);
+    private static boolean yaqin(Bolak b, float x, float z, float r) {
+        float dx = b.x - x, dz = b.z - z;
+        return dx * dx + dz * dz < (r + 90) * (r + 90);
+    }
+
+    /** orqada qolgan narsani chizmaydi */
+    private boolean korinadi(float x, float z, float kx, float kz, float zapas) {
+        return (x - kx) * -view[2] + (z - kz) * -view[10] > -zapas;
+    }
+
+    private void sahna(boolean aks, float kx, float kz, float uzoq, float jism) {
+        Matrix.setIdentityM(model, 0);
+        if (aks) Matrix.scaleM(model, 0, 1, -1, 1);
+        for (Bolak b : bolaklar) if (yaqin(b, kx, kz, uzoq) && korinadi(b.x, b.z, kx, kz, 110)) chiz(b.uy, model);
+        for (Oyin.Mashina m : o.mashinalar) {
+            if (Math.hypot(m.x - kx, m.z - kz) > jism || !korinadi(m.x, m.z, kx, kz, 6)) continue;
+            joyla(m.x, 0, m.z, m.a);
+            if (aks) aksla();
+            chiz(korpus[m.model][m.rang], model);
+            gildiraklar(m.model, m.v);
+        }
+        float od = Math.min(jism, 80);
+        for (Oyin.Odam p : o.odamlar) if (Math.hypot(p.x - kx, p.z - kz) < od && korinadi(p.x, p.z, kx, kz, 3)) odam(p.x, p.z, p.a, p.qadam, p.rang, aks);
+        if (o.mingan == null && o.uchish <= 0) odam(o.men.x, o.men.z, o.men.a, o.men.qadam, o.kiyim, aks);
+    }
+
+    private void aksla() {
+        Matrix.setIdentityM(gm, 0);
+        Matrix.scaleM(gm, 0, 1, -1, 1);
+        float[] t = model.clone();
+        Matrix.multiplyMM(model, 0, gm, 0, t, 0);
+    }
+
+    private void gildiraklar(int m, float v) {
+        float r = Mashinalar.radius(m), w = Mashinalar.eni(m) / 2 - .06f, z0 = Mashinalar.uzun(m) * .31f;
+        float ayl = (vaqt * v / r * 57.3f) % 360;
+        float[] w2 = new float[16];
+        for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2) {
+                System.arraycopy(model, 0, w2, 0, 16);
+                Matrix.translateM(w2, 0, x * w, r, z * z0);
+                Matrix.rotateM(w2, 0, ayl, 1, 0, 0);
+                Matrix.scaleM(w2, 0, r * .75f, r, r);
+                chiz(gildirak, w2);
+            }
+    }
+
+    private void odam(float x, float z, float a, float qadam, int rang, boolean aks) {
+        joyla(x, 0, z, a);
+        if (aks) aksla();
+        chiz(tana[rang % 6], model);
+        chiz(bosh, model);
+        float ang = (float) Math.sin(qadam) * 32;
+        float[] q = new float[16];
+        for (int s = -1; s <= 1; s += 2) {
+            System.arraycopy(model, 0, q, 0, 16);
+            Matrix.translateM(q, 0, s * .11f, .94f, 0);
+            Matrix.rotateM(q, 0, ang * s, 1, 0, 0);
+            chiz(oyoq, q);
+            System.arraycopy(model, 0, q, 0, 16);
+            Matrix.translateM(q, 0, s * .29f, 1.48f, 0);
+            Matrix.rotateM(q, 0, s * 7, 0, 0, 1);
+            Matrix.rotateM(q, 0, -ang * s, 1, 0, 0);
+            chiz(qol, q);
         }
     }
 
@@ -511,37 +667,8 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         Matrix.rotateM(model, 0, burchak * 57.2958f, 0, 1, 0);
     }
 
-    private void mashina(Oyin.Mashina m) {
-        joyla(m.x, 0, m.z, m.a);
-        chiz(korpus[m.rang], model);
-        float ayl = (vaqt * m.v * 110) % 360;
-        for (int x = -1; x <= 1; x += 2)
-            for (int z = -1; z <= 1; z += 2) {
-                System.arraycopy(model, 0, gm, 0, 16);
-                Matrix.translateM(gm, 0, x * 1.08f, .52f, z * 1.3f);
-                Matrix.rotateM(gm, 0, ayl, 1, 0, 0);
-                chiz(gildirak, gm);
-            }
-    }
-
-    private void odam(float x, float z, float a, float qadam, int rang) {
-        joyla(x, 0, z, a);
-        chiz(tana[rang % 6], model);
-        chiz(bosh, model);
-        float ang = (float) Math.sin(qadam) * 35;
-        for (int s = -1; s <= 1; s += 2) {
-            System.arraycopy(model, 0, gm, 0, 16);
-            Matrix.translateM(gm, 0, s * .22f, 1.02f, 0);
-            Matrix.rotateM(gm, 0, ang * s, 1, 0, 0);
-            chiz(oyoq, gm);
-            System.arraycopy(model, 0, gm, 0, 16);
-            Matrix.translateM(gm, 0, s * .58f, 1.95f, 0);
-            Matrix.rotateM(gm, 0, -ang * s, 1, 0, 0);
-            chiz(qol, gm);
-        }
-    }
-
     private void chiz(Tor t, float[] m) {
+        if (t.soni == 0) return;
         Matrix.multiplyMM(mvp, 0, pv, 0, m, 0);
         GLES20.glUniformMatrix4fv(uMVP, 1, false, mvp, 0);
         GLES20.glUniformMatrix4fv(uM, 1, false, m, 0);
@@ -553,5 +680,104 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         t.f.position(6);
         GLES20.glVertexAttribPointer(aC, 4, GLES20.GL_FLOAT, false, 40, t.f);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, t.soni);
+    }
+
+    private void yozuvAralash(boolean aks, float kx, float kz) {
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+        yozuvChiz(aks, kx, kz);
+        GLES20.glDisable(GLES20.GL_BLEND);
+    }
+
+    // ---------- zarralar ----------
+    private void nuqta(float x, float y, float z, float u, float v, float[] r, float a) {
+        if (zSoni >= 12000) return;
+        zarra.put(x).put(y).put(z).put(u).put(v).put(r[0]).put(r[1]).put(r[2]).put(a);
+        zSoni++;
+    }
+
+    private void doira(float x, float y, float z, float o2, float[] r, float a) {
+        float rx = view[0] * o2, ry = view[4] * o2, rz = view[8] * o2, ux = view[1] * o2, uy = view[5] * o2, uz = view[9] * o2;
+        for (int[] e : Q) nuqta(x + rx*e[0] + ux*e[1], y + ry*e[0] + uy*e[1], z + rz*e[0] + uz*e[1], e[0], e[1], r, a);
+    }
+
+    private void soya(float x, float z, float a, float w, float l, float kuch) {
+        float sn = (float) Math.sin(a), cs = (float) Math.cos(a);
+        for (int[] e : Q) nuqta(x + cs*w*e[0] + sn*l*e[1], .02f, z - sn*w*e[0] + cs*l*e[1], e[0], e[1], c(0,0,.02f), kuch);
+    }
+
+    private void tashla(int tur, float dumaloq) {
+        if (zSoni > 0) {
+            GLES20.glUseProgram(prog2);
+            GLES20.glUniformMatrix4fv(bM, 1, false, pv, 0);
+            GLES20.glUniform1f(bD, dumaloq);
+            massiv(bP, bU, bC);
+            zarra.position(0);
+            GLES20.glVertexAttribPointer(bP, 3, GLES20.GL_FLOAT, false, 36, zarra);
+            zarra.position(3);
+            GLES20.glVertexAttribPointer(bU, 2, GLES20.GL_FLOAT, false, 36, zarra);
+            zarra.position(5);
+            GLES20.glVertexAttribPointer(bC, 4, GLES20.GL_FLOAT, false, 36, zarra);
+            GLES20.glDrawArrays(tur, 0, zSoni);
+        }
+        zarra.clear();
+        zSoni = 0;
+    }
+
+    private void effektlar(float dt, float kx, float kz, boolean yomgir, boolean kech) {
+        zarra.clear();
+        zSoni = 0;
+        GLES20.glEnable(GLES20.GL_BLEND);
+        GLES20.glDepthMask(false);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE);
+        float[] fara = c(1,.92f,.70f), chiroq = c(1,.72f,.36f);
+        if (kech || yomgir) {
+            for (Oyin.Mashina m : o.mashinalar) {          // hajmli fara nuri
+                if (Math.hypot(m.x - kx, m.z - kz) > 70) continue;
+                float sn = (float) Math.sin(m.a), cs = (float) Math.cos(m.a), l = Mashinalar.uzun(m.model) / 2;
+                for (int s = -1; s <= 1; s += 2) {
+                    float x = m.x + sn * l + cs * .5f * s, z = m.z + cs * l - sn * .5f * s;
+                    float ux = m.x + sn * 13 + cs * .7f * s, uz = m.z + cs * 13 - sn * .7f * s;
+                    nuqta(x, .66f, z, 0, 0, fara, .20f);
+                    nuqta(ux - cs * 1.6f, .05f, uz + sn * 1.6f, 0, 0, fara, 0);
+                    nuqta(ux + cs * 1.6f, .05f, uz - sn * 1.6f, 0, 0, fara, 0);
+                }
+            }
+            for (float[] l : chiroqlar) {
+                if (Math.abs(l[0] - kx) > 60 || Math.abs(l[2] - kz) > 60) continue;
+                for (int e = 0; e < 2; e++) {
+                    float ax = e == 0 ? 2.8f : 0, az = e == 0 ? 0 : 2.8f;
+                    nuqta(l[0], l[1], l[2], 0, 0, chiroq, .11f);
+                    nuqta(l[0] - ax, 0, l[2] - az, 0, 0, chiroq, 0);
+                    nuqta(l[0] + ax, 0, l[2] + az, 0, 0, chiroq, 0);
+                }
+            }
+            tashla(GLES20.GL_TRIANGLES, 0);
+            for (float[] l : chiroqlar) if (Math.abs(l[0] - kx) < 110 && Math.abs(l[2] - kz) < 110) doira(l[0], l[1], l[2], 1.8f, chiroq, .6f);
+        }
+        for (Oyin.Mashina m : o.mashinalar) {
+            if (Math.hypot(m.x - kx, m.z - kz) > 90) continue;
+            float sn = (float) Math.sin(m.a), cs = (float) Math.cos(m.a), l = Mashinalar.uzun(m.model) / 2;
+            for (int s = -1; s <= 1; s += 2) {
+                float ox = cs * .55f * s, oz = -sn * .55f * s;
+                doira(m.x - sn * (l + .1f) + ox, .82f, m.z - cs * (l + .1f) + oz, .4f, c(1,.08f,.05f), .65f);
+                if (kech || yomgir) doira(m.x + sn * (l + .1f) + ox, .68f, m.z + cs * (l + .1f) + oz, .6f, fara, .7f);
+            }
+            if (m == o.mingan && o.nitro && o.nitroBak > 0 && m.v > 3) doira(m.x - sn * (l + .5f), .4f, m.z - cs * (l + .5f), .7f + tasodif.nextFloat() * .3f, c(.2f,.7f,1), .95f);
+        }
+        tashla(GLES20.GL_TRIANGLES, 1);
+        if (yomgir) {
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
+            for (float[] q : yogin) {
+                q[1] -= dt * 24;
+                if (q[1] < 0) q[1] += 18;
+                float x = o.men.x + q[0], z = o.men.z + q[2];
+                nuqta(x, q[1], z, 0, 0, c(.72f,.80f,1), .45f);
+                nuqta(x + .1f, q[1] + .9f, z, 0, 0, c(.72f,.80f,1), .03f);
+            }
+            tashla(GLES20.GL_LINES, 0);
+        }
+        GLES20.glDepthMask(true);
+        GLES20.glDisable(GLES20.GL_BLEND);
     }
 }
