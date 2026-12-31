@@ -2,7 +2,7 @@ package com.example.poyga;
 
 /** 4 ta karta: trassa nuqtalari va ranglari. */
 class Trek {
-    static final String[] NOMI = {"SHAHAR", "CHO'L", "QOR", "TUNGI YO'L"};
+    static final String[] NOMI = {"TOSHKENT", "CHO'L", "QOR", "TUNGI YO'L"};
     static final float YARIM = 7f;   // yo'l kengligining yarmi
     static final int N = 400;
 
