@@ -1,5 +1,6 @@
 #!/bin/sh
 # emulyatorda o'yinni ochib, har bir sahnadan skrinshot oladi
+mkdir -p rasm
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb shell settings put secure immersive_mode_confirmations confirmed
 for n in 1 2 3 4 5; do
