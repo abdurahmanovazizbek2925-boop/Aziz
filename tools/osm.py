@@ -1,4 +1,5 @@
-import json, gzip, time, urllib.request, urllib.parse
+import json, gzip, time, urllib.request, urllib.parse, os
+os.makedirs("data", exist_ok=True)
 # Namangan markazi atrofi (janub, g'arb, shimol, sharq)
 B = "40.990,71.655,41.012,71.685"
 Q = f'''[out:json][timeout:180];(way["building"]({B});way["highway"]({B});way["leisure"~"park|garden|pitch|stadium"]({B});
