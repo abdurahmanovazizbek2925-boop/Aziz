@@ -1,0 +1,17 @@
+name: OSM xarita
+on:
+  push:
+    branches: [namangan2]
+    paths: [tools/osm.py, .github/workflows/osm.yml]
+permissions:
+  contents: write
+jobs:
+  osm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/osm.py
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add data && git commit -m "OSM ma'lumoti (© OpenStreetMap contributors, ODbL)" && git push
