@@ -18,15 +18,21 @@ async def main():
     def jim(s):
         nonlocal t
         q.append(np.zeros(int(R*s), 'float32')); t += len(q[-1])/R
-    jim(.5)
+    kliplar = []
     for i, (kim, tez, ohang, matn, _) in enumerate(S):
         soz = await bitta(i, kim, tez, ohang, matn)
         af = 'aecho=0.8:0.7:90|180:0.45|0.3' if kim == 'x' else 'anull'
         w = np.frombuffer(subprocess.run(['ffmpeg', '-v', 'error', '-i', 'g%d.mp3' % i, '-af', af, '-f', 'f32le', '-ac', '1', '-ar', str(R), '-'],
                                          capture_output=True, check=True).stdout, 'f4')
-        T.append({'s': t, 'd': len(w)/R, 'soz': [(t+a, d, s) for a, d, s in soz]})
+        kliplar.append((soz, w))
+    pauza = [1.1 if i in (0, 4, 6) else .35 for i in range(len(S))]
+    jami = .5 + 1.6 + sum(pauza) + sum(len(w) for _, w in kliplar)/R
+    qoshimcha = max(0, 38 - jami)/len(S)   # video 35-60 soniya bo'lishi uchun
+    jim(.5)
+    for i, (soz, w) in enumerate(kliplar):
+        T.append({'s': t, 'd': len(w)/R, 'soz': [(t+a, d, x) for a, d, x in soz]})
         q.append(w); t += len(w)/R
-        jim(1.1 if i in (0, 4, 6) else .35)
+        jim(pauza[i] + qoshimcha)
     jim(1.6)
     v = np.concatenate(q)
     hop = R//FPS
@@ -36,4 +42,5 @@ async def main():
     with wave.open('ovoz.wav', 'wb') as f:
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(R); f.writeframes((np.clip(v, -1, 1)*32767).astype('<i2').tobytes())
     print('sek', len(v)/R)
+    assert 35 <= len(v)/R <= 60, 'uzunlik 35-60 soniya emas'
 asyncio.run(main())
