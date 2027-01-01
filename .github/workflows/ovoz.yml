@@ -1,0 +1,17 @@
+name: jang-ovoz
+on:
+  push:
+    branches: [jang-ovoz]
+permissions:
+  contents: write
+jobs:
+  n:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q torch --index-url https://download.pytorch.org/whl/cpu && pip install -q transformers scipy
+      - run: mkdir -p out && python n.py
+      - run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add out && git commit -qm "ovoz fayllari" && git push -q
