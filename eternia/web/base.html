@@ -17,7 +17,7 @@ input{font-size:16px;padding:9px;border-radius:8px;border:0;text-align:center}
 <canvas id="c"></canvas><canvas id="hud"></canvas><div id="pad"></div><div id="menu"></div><div id="ov"></div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
-const $=s=>document.querySelector(s),cv=$('#c'),g=cv.getContext('2d'),ov=$('#ov');
+const $=s=>document.querySelector(s),cv=$('#c'),ov=$('#ov');
 const R=Math.random,D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),W=1600,ORG=[[1600,1600],[1600,0],[3200,1600],[0,1600],[1600,3200]];
 const regAt=(x,y)=>ORG.findIndex(([a,b])=>x>=a&&x<a+W&&y>=b&&y<b+W);
 const REG=[
@@ -62,7 +62,7 @@ function spawn(){const r=REG[cur],i=R()*3|0;let x,y;const[ox,oy]=ORG[cur];do{x=o
  E.push({x,y,r:16,hp:r.hp,max:r.hp,dm:r.dm,sp:60+i*18,c:r.e[i][1],n:r.e[i][0],shot:i==2,cd:1,frz:0,psn:0,a:0})}
 function enter(i){cur=i;E=[];S=[];F=[];boss=null;for(let k=0;k<9;k++)spawn();if(i==4||(!P.cr[i]&&P.kc[i]>=8))makeBoss();say('📍 '+REG[i].n);speak(REG[i].n,'n');save()}
 function travel(i){P.kc=P.kc||[0,0,0,0,0];cur=i;E=[];S=[];F=[];boss=null;slow=0;P.x=ORG[i][0]+800;P.y=ORG[i][1]+800;P.hp=maxhp();P.cd={};P.st=0;P.shield=0;
- A=P.ally.map(n=>({x:P.x,y:P.y,ally:n,cd:1}));ui();close();enter(i)}
+ A=P.ally.map(n=>({x:P.x-50+n*50,y:P.y+70,ally:n,cd:1}));ui();close();enter(i)}
 function makeBoss(){const r=REG[cur],fin=cur==4,hp=fin?9000:r.hp*11;
  boss={x:ORG[cur][0]+800,y:ORG[cur][1]+300,r:fin?44:32,hp,max:hp,dm:r.dm*(fin?1.1:1.3),sp:70,c:fin?'#111':r.e[2][1],n:r.boss,boss:1,fin,ph:1,cd:2,frz:0,psn:0,a:0};E.push(boss);say('⚠️ '+r.boss+' paydo bo\'ldi!');cry(r.boss);speak(fin?"Yana bir qahramon. Taxtimga yaqinlashishga qanday jur'at etding?":"Bu yerdan tirik ketolmaysan!",'boss')}
 
@@ -268,7 +268,7 @@ function hud(){const g=hg,w=innerWidth;g.clearRect(0,0,w,innerHeight);if(!P||!$(
  bar(8,8,170,P.hp/maxhp(),'#e5383b',14);bar(8,25,170,P.xp/(20+P.lv*8),'#ffd23f',6);g.shadowColor='#000';g.shadowBlur=4;g.fillStyle='#fff';g.textAlign='left';g.font='12px sans-serif';
  g.fillText(`Lv ${P.lv}  💰${P.gold}  🪨${P.mat}  ${night?'🌙':'☀️'}`,8,46);g.fillText(REG[cur].n+' — '+(cur==4?"Malakorni mag'lub qil":boss?'Sardorni yeng!':P.cr[cur]?'Kristall olingan 💎':`Sardorgacha: ${P.kc[cur]}/8`),8,63);
  g.textAlign='center';g.font='bold 15px sans-serif';if(msgT>0)g.fillText(msg,w/2,92);g.shadowBlur=0;
- const m=8,mx=w-86,my=innerHeight*0+230;CELL.forEach(([a,b],i)=>{g.fillStyle=open(i)?REG[i].bg+'cc':'#333c';g.fillRect(mx+a*26,my+b*26,25,25)});g.fillStyle='#fff';g.beginPath();g.arc(mx+P.x/4800*78,my+P.y/4800*78,3,0,7);g.fill();
+ const mx=8,my=74;CELL.forEach(([a,b],i)=>{g.fillStyle=open(i)?REG[i].bg+'cc':'#333c';g.fillRect(mx+a*26,my+b*26,25,25)});g.fillStyle='#fff';g.beginPath();g.arc(mx+P.x/4800*78,my+P.y/4800*78,3,0,7);g.fill();
  if(J){for(const[x,y,r,c]of[[J.x,J.y,50,'#fff2'],[J.x+jv.x*40,J.y+jv.y*40,22,'#fff6']]){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()}}
  for(const b of $('#pad').children){const id=b.dataset.id,c=P.cd[id];if(id!='pot')b.textContent=c>0&&id!='atk'?Math.ceil(c)+'s':b.dataset.l;b.style.opacity=c>0?.5:.85}}
 cv.onpointerdown=e=>{if(!J){J={x:e.clientX,y:e.clientY,id:e.pointerId};cv.setPointerCapture(e.pointerId)}};
