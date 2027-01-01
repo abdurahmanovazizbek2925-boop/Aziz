@@ -25,7 +25,15 @@ class Boshqaruv extends View {
         this.o = o;
     }
 
-    private boolean panel = false;
+    private boolean panel = false, menyu = false;
+    private float[] joylarJoy() { return j(.09f, .49f, .058f); }
+    /** menyu katagi: 0..9 joylar, 10 model, 11 rang, 12 yopish */
+    private float[] menyuJoy(int i) {
+        float w = getWidth(), h = getHeight();
+        float x = w / 2 + (i % 2 == 0 ? -h * .82f : h * .02f), y = h * (.13f + (i / 2) * .121f);
+        if (i == 12) x = w / 2 - h * .40f;
+        return new float[]{x, y, x + h * .80f, y + h * .10f};
+    }
     private int rulId = -1, gazId = -1, tormozId = -1;
     private float rulBoshi, rulB;
 
@@ -62,6 +70,15 @@ class Boshqaruv extends View {
             if (o.savol != null) {
                 for (int k = 0; k < o.variant.length; k++)
                     if (Math.abs(y - (h * .5f + k * h * .14f)) < h * .065f && Math.abs(x - w / 2) < w * .3f) { o.tanla(k); break; }
+            } else if (menyu) {
+                for (int k = 0; k < 13; k++) {
+                    float[] q = menyuJoy(k);
+                    if (x < q[0] || x > q[2] || y < q[1] || y > q[3]) continue;
+                    if (k < 10) { o.bor(k); menyu = false; bosh(); }
+                    else if (k < 12) o.garaj(k == 11);
+                    else menyu = false;
+                    break;
+                }
             } else if (panel) {
                 int k = 0;
                 for (; k < 4; k++) { float[] q = panelJoy(k); if (x > q[0] && x < q[2] && y > q[1] && y < q[3]) break; }
@@ -77,6 +94,7 @@ class Boshqaruv extends View {
             } else if (xarita) xarita = false;
             else if (x > w - h * .46f && y < h * .46f) xarita = true;
             else if (soatBosildi(x, y)) panel = true;
+            else if (ichida(joylarJoy(), x, y)) { menyu = true; bosh(); }
             else if (ichida(kameraJoy(), x, y)) o.kamera = (o.kamera + 1) % 3;
             else if (ichida(amalJoy(), x, y)) o.amal();
             else if (ichida(mashinaJoy(), x, y)) { o.mashinaTugma(); bosh(); }
@@ -139,7 +157,7 @@ class Boshqaruv extends View {
         c.drawText(s, x, y, p);
     }
 
-    private static final int QOL = 0, MASHINA = 1, ESHIK = 2, TAKSI = 3, BEKOR = 4, BIP = 5, NITRO = 6, KAMERA = 7, QOR = 8;
+    private static final int QOL = 0, MASHINA = 1, ESHIK = 2, TAKSI = 3, BEKOR = 4, BIP = 5, NITRO = 6, KAMERA = 7, QOR = 8, JOY_BELGI = 9;
 
     /** shisha uslubidagi yumaloq tugma: belgi va yozuv */
     private void tugma(Canvas c, float[] j, int rang, int belgi, String s, boolean faol) {
@@ -210,6 +228,13 @@ class Boshqaruv extends View {
             yol.lineTo(x - k * .25f, y + k); yol.lineTo(x + k * .55f, y - k * .15f); yol.lineTo(x + k * .05f, y - k * .15f);
             yol.close();
             c.drawPath(yol, p);
+        } else if (t == JOY_BELGI) {
+            c.drawCircle(x, y - k * .3f, k * .62f, p);
+            yol.moveTo(x - k * .55f, y - k * .05f); yol.lineTo(x, y + k * .95f); yol.lineTo(x + k * .55f, y - k * .05f);
+            yol.close();
+            c.drawPath(yol, p);
+            p.setColor(0xFF6A2050);
+            c.drawCircle(x, y - k * .3f, k * .24f, p);
         } else if (t == KAMERA) {
             quti.set(x - k, y - k * .55f, x + k, y + k * .7f);
             c.drawRoundRect(quti, k * .25f, k * .25f, p);
@@ -450,9 +475,26 @@ class Boshqaruv extends View {
                 spidometr(c, w * .5f, h * .83f, h * .11f);
             }
             tugma(c, kameraJoy(), 0xAA303850, KAMERA, null, true);
+            tugma(c, joylarJoy(), 0xCC8A2E6A, JOY_BELGI, null, true);
             kichikXarita(c, w - h * .23f, h * .23f, h * .19f);
             if (xarita) kattaXarita(c);
 
+            if (menyu) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xDD0C1224);
+                c.drawRect(0, 0, w, h, p);
+                yoz(c, "Mashhur joylar va garaj", w / 2, h * .09f, h * .055f, 0xFFFFD428, Paint.Align.CENTER);
+                Oyin.Mashina m = o.mingan != null ? o.mingan : o.mashinalar.get(0);
+                for (int k = 0; k < 13; k++) {
+                    float[] t = menyuJoy(k);
+                    quti.set(t[0], t[1], t[2], t[3]);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(k < 10 ? 0xFF27457E : k < 12 ? 0xFF2E6F48 : 0xFF5A3048);
+                    c.drawRoundRect(quti, h * .04f, h * .04f, p);
+                    String s = k < 10 ? Dunyo.JOY[k] : k == 10 ? "Mashina: " + Mashinalar.NOMI[m.model] : k == 11 ? "Rangi: " + Mashinalar.RANG_NOMI[m.rang] : "Yopish";
+                    yoz(c, s, (t[0] + t[2]) / 2, t[1] + h * .065f, h * .04f, 0xFFFFFFFF, Paint.Align.CENTER);
+                }
+            }
             if (panel) {
                 p.setStyle(Paint.Style.FILL);
                 p.setColor(0xDD0C1224);

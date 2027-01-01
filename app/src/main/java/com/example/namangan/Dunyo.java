@@ -104,17 +104,117 @@ class Dunyo {
                         devorlar.get(k).add(s);
                     }
             }
-        for (int i = 0; i < JOY.length; i++) {
-            markaz[i] = yolNuqtasi(TAXMIN[i][0], TAXMIN[i][1]);
-            Bino eng = null;
-            float m = 3600;
-            for (Bino b : binolar) {
-                float d = (b.cx - TAXMIN[i][0]) * (b.cx - TAXMIN[i][0]) + (b.cz - TAXMIN[i][1]) * (b.cz - TAXMIN[i][1]);
-                if (d < m && b.maxsus < 0) { m = d; eng = b; }
-            }
-            if (eng != null) { eng.maxsus = i; eng.h = Math.max(eng.h, 9); }
-        }
+        for (int i = 0; i < JOY.length; i++) joylashJoy(i);
         ichkariYasa();
+    }
+
+    final float[][] sayt = new float[JOY.length][];       // mashhur joy markazi va burchagi {x,z,a}
+
+    /** mashhur joyga ko'cha yonidan bo'sh maydon topadi, u yerdagi oddiy uylarni olib tashlaydi */
+    private void joylashJoy(int i) {
+        float tx = TAXMIN[i][0], tz = TAXMIN[i][1];
+        float eng = 1e12f;
+        float[] kirish = null, joy = null;
+        for (int y = 0; y < yollar.size(); y++) {
+            Yol l = yollar.get(y);
+            if (l.k > 1) continue;
+            for (int v = 0; v + 1 < l.p.length / 2; v++) {
+                float x0 = l.p[v*2], z0 = l.p[v*2+1], x1 = l.p[v*2+2], z1 = l.p[v*2+3];
+                if (Math.abs(x0 - tx) > 220 || Math.abs(z0 - tz) > 220) continue;
+                float u = (float) Math.hypot(x1 - x0, z1 - z0);
+                if (u < 1) continue;
+                float mx = (x0 + x1) / 2, mz = (z0 + z1) / 2, uzoq = l.k == 0 ? 30 : 25;
+                for (int s = -1; s <= 1; s += 2) {
+                    float cx = mx - (z1 - z0) / u * uzoq * s, cz = mz + (x1 - x0) / u * uzoq * s;
+                    float ball = (float) Math.hypot(cx - tx, cz - tz) + yolSoni(cx, cz, 18) * 400 + (l.k == 0 ? 0 : 40);
+                    for (int q = 0; q < i; q++) if (Math.hypot(cx - sayt[q][0], cz - sayt[q][1]) < 60) ball += 1e6f;
+                    if (ball < eng) {
+                        eng = ball;
+                        joy = new float[]{cx, cz, (float) Math.atan2(mx - cx, mz - cz)};
+                        float[] a = yolNuqtasi(mx, mz);
+                        kirish = a;
+                    }
+                }
+            }
+        }
+        if (joy == null) { kirish = yolNuqtasi(tx, tz); joy = new float[]{tx + 25, tz, -1.57f}; }
+        sayt[i] = joy;
+        markaz[i] = kirish;
+        for (int b = binolar.size() - 1; b >= 0; b--)
+            if (Math.hypot(binolar.get(b).cx - joy[0], binolar.get(b).cz - joy[1]) < 30) devorOl(binolar.remove(b));
+        float hx = Obida.OLCHAM[i][0], hz = Obida.OLCHAM[i][1], sn = (float) Math.sin(joy[2]), cs = (float) Math.cos(joy[2]);
+        int[][] e = {{-1,-1},{1,-1},{1,1},{-1,1}};
+        for (int k = 0; k < 4; k++) {
+            float ax = e[k][0] * hx, az = e[k][1] * hz, bx = e[(k+1)%4][0] * hx, bz = e[(k+1)%4][1] * hz;
+            devorQosh(new float[]{joy[0] + ax*cs + az*sn, joy[1] - ax*sn + az*cs, joy[0] + bx*cs + bz*sn, joy[1] - bx*sn + bz*cs});
+        }
+    }
+
+    private int yolSoni(float x, float z, float r) {
+        int n = 0;
+        for (Yol y : yollar) {
+            if (y.k > 1) continue;
+            for (int i = 0; i + 3 < y.p.length; i += 2)
+                if (kesmaga(x, z, y.p[i], y.p[i+1], y.p[i+2], y.p[i+3]) < r) n++;
+        }
+        return n;
+    }
+
+    static float kesmaga(float x, float z, float x0, float z0, float x1, float z1) {
+        float ax = x1 - x0, az = z1 - z0, u = ax*ax + az*az;
+        float t = u < 1e-4f ? 0 : Math.max(0, Math.min(1, ((x - x0)*ax + (z - z0)*az) / u));
+        return (float) Math.hypot(x - x0 - ax*t, z - z0 - az*t);
+    }
+
+    private void devorQosh(float[] s) {
+        for (int x = (int) Math.floor(Math.min(s[0], s[2]) / 20); x <= (int) Math.floor(Math.max(s[0], s[2]) / 20); x++)
+            for (int z = (int) Math.floor(Math.min(s[1], s[3]) / 20); z <= (int) Math.floor(Math.max(s[1], s[3]) / 20); z++) {
+                Long k = katak(x, z);
+                if (!devorlar.containsKey(k)) devorlar.put(k, new ArrayList<>());
+                devorlar.get(k).add(s);
+            }
+    }
+
+    private void devorOl(Bino b) {
+        for (int i = 0, n = b.p.length; i < n; i += 2) {
+            float x0 = b.p[i], z0 = b.p[i+1];
+            for (ArrayList<float[]> l : devorlar.values())
+                for (int j = l.size() - 1; j >= 0; j--) if (l.get(j)[0] == x0 && l.get(j)[1] == z0) l.remove(j);
+        }
+    }
+
+    // ---------- anhor ----------
+    private java.util.HashMap<Long, ArrayList<float[]>> suvTor, kopriTor;   // {x0,z0,x1,z1,yarim eni}
+
+    private static void torga(java.util.HashMap<Long, ArrayList<float[]>> m, float[] s) {
+        for (int x = (int) Math.floor((Math.min(s[0], s[2]) - 10) / 40); x <= (int) Math.floor((Math.max(s[0], s[2]) + 10) / 40); x++)
+            for (int z = (int) Math.floor((Math.min(s[1], s[3]) - 10) / 40); z <= (int) Math.floor((Math.max(s[1], s[3]) + 10) / 40); z++) {
+                Long k = katak(x, z);
+                ArrayList<float[]> l = m.get(k);
+                if (l == null) m.put(k, l = new ArrayList<>());
+                l.add(s);
+            }
+    }
+
+    private static boolean ustida(java.util.HashMap<Long, ArrayList<float[]>> m, float x, float z) {
+        ArrayList<float[]> l = m.get(katak((int) Math.floor(x / 40), (int) Math.floor(z / 40)));
+        if (l == null) return false;
+        for (float[] s : l) if (kesmaga(x, z, s[0], s[1], s[2], s[3]) < s[4]) return true;
+        return false;
+    }
+
+    /** shu nuqta anhorning ichidami (ko'prik yoki yo'l bo'lmasa) */
+    boolean suvda(float x, float z) {
+        if (suvTor == null) {
+            suvTor = new java.util.HashMap<>();
+            kopriTor = new java.util.HashMap<>();
+            for (Yol y : yollar)
+                for (int i = 0; i + 3 < y.p.length; i += 2) {
+                    float[] s = {y.p[i], y.p[i+1], y.p[i+2], y.p[i+3], y.k == 3 ? 1.5f : y.k == 0 ? 9.5f : y.k == 1 ? 6 : 1.4f};
+                    torga(y.k == 3 ? suvTor : kopriTor, s);
+                }
+        }
+        return ustida(suvTor, x, z) && !ustida(kopriTor, x, z);
     }
 
     /** eng yaqin ko'cha nuqtasi {x,z,yo'l,nuqta} */

@@ -223,6 +223,14 @@ class Uy {
     // ---------- daraxt ----------
     /** tana va shoxlar t ga, barglar barg ga: fasl bo'yicha barg rangi o'zgaradi */
     static void daraxt(Tor t, Tor barg, float x, float z, float s, Random r) {
+        if (r.nextInt(3) == 0) {                                   // archa: qishda ham yashil
+            Shakl.naycha(t, x, z, new float[][]{{0, .2f*s, .2f*s}, {1.2f*s, .18f*s, .18f*s}}, c(.32f,.22f,.14f), 0, 6);
+            for (int i = 0; i < 4; i++) {
+                float y = (.9f + i * .95f) * s, q = (1.55f - i * .3f) * s;
+                Shakl.naycha(t, x, z, new float[][]{{y, q, q}, {y + 1.5f*s, q*.12f, q*.12f}}, c(.07f,.30f + i * .025f,.17f), 0, 9);
+            }
+            return;
+        }
         Shakl.naycha(t, x, z, new float[][]{{0, .24f*s, .24f*s}, {1.1f*s, .19f*s, .19f*s}}, c(.94f,.94f,.90f), 0, 6);   // oqlangan
         Shakl.naycha(t, x, z, new float[][]{{1.1f*s, .19f*s, .19f*s}, {3.0f*s, .12f*s, .12f*s}}, c(.32f,.22f,.14f), 0, 6);
         for (int i = 0; i < 4; i++) {
@@ -231,6 +239,10 @@ class Uy {
             float w = .07f * s;
             t.tort(new float[]{x - w, y0, z}, new float[]{x + w, y0, z}, new float[]{ex + w * .3f, y1, ez}, new float[]{ex - w * .3f, y1, ez}, c(.32f,.22f,.14f), 0);
             t.tort(new float[]{x, y0, z - w}, new float[]{x, y0, z + w}, new float[]{ex, y1, ez + w * .3f}, new float[]{ex, y1, ez - w * .3f}, c(.32f,.22f,.14f), 0);
+            for (int k = -1; k <= 1; k += 2) {
+                float sx = ex + (float) Math.cos(a + k) * .8f * s, sz = ez + (float) Math.sin(a + k) * .8f * s;
+                t.tort(new float[]{ex - w * .3f, y1 - .4f * s, ez}, new float[]{ex + w * .3f, y1 - .4f * s, ez}, new float[]{sx + w * .1f, y1 + .5f * s, sz}, new float[]{sx - w * .1f, y1 + .5f * s, sz}, c(.32f,.22f,.14f), 0);
+            }
             to_p(barg, ex, y1, ez, (.9f + r.nextFloat() * .4f) * s, .8f + r.nextFloat() * .4f);
         }
         to_p(barg, x, 4.6f * s, z, 1.35f * s, 1);

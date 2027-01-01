@@ -94,7 +94,7 @@ class Shakl {
           + "if(yol){"                                             // shovqinli asfalt, yoriq, chok, ho'l joy
           + " vec2 p=vW.xz; float don=sh(p*7.0); rang*=0.78+0.3*don+0.2*sh(p*0.6);"
           + " float yoriq=1.0-smoothstep(0.0,0.035,abs(sh(p*0.55)+0.3*sh(p*2.3)-0.65)); yoriq*=step(0.55,sh(p*0.09));"
-          + " rang*=1.0-0.55*yoriq;"
+          + " rang*=1.0-0.18*yoriq;"
           + " nam=smoothstep(0.38,0.62,sh(p*0.11)*0.7+sh(p*0.37)*0.3)*uNam;"
           + " vec2 g=vec2(sh(p*3.0+vec2(5.2,0.0))-0.5, sh(p*3.0+vec2(0.0,9.1))-0.5);"
           + " n=normalize(vec3(g.x*(0.5-0.45*nam), 1.0, g.y*(0.5-0.45*nam))); rang*=1.0-0.35*nam; }"
@@ -108,7 +108,7 @@ class Shakl {
           + "  rang=vec3(0.10,0.15,0.24); if(t<uKech*0.4){ rang=vec3(1.0,0.72,0.34); yonuq=0.85; } } }"
           + "if(uQor>0.0 && vC.a<0.05 && vC.a>-0.65 && n.y>0.35 && vW.y>-0.5){"          // qor qoplami
           + " float q=sh(vW.xz*0.35)*0.6+sh(vW.xz*1.7)*0.4;"
-          + " float k = yol ? smoothstep(0.52,0.80,q)*0.7 : smoothstep(0.12,0.42,q+0.18)*(barg?0.6:1.0);"
+          + " float k = yol ? smoothstep(0.66,0.92,q)*0.35 : smoothstep(0.12,0.42,q+0.18)*(barg?0.6:1.0);"
           + " rang=mix(rang,vec3(0.90,0.93,0.99),k*uQor); nam*=1.0-k; }"
           + "vec3 L=uQ; float d=max(dot(n,L),0.0);"
           + "float ao = (yol||yer) ? 1.0 : mix(0.62,1.0,clamp(abs(vW.y)/2.2,0.0,1.0));"
