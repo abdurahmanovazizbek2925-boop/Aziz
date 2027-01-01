@@ -68,9 +68,7 @@ class Uy {
         d.tekis(t, s - w / 2 - .09f, s + w / 2 + .09f, y - .09f, y + h + .09f, .035f, rom, 0);
         d.tekis(t, s - w / 2, s + w / 2, y, y + h, .055f, c(.12f,.20f,.32f), OYNA);
         d.tekis(t, s - .035f, s + .035f, y, y + h, .07f, rom, 0);
-        d.tekis(t, s - w / 2, s + w / 2, y + h * .66f, y + h * .66f + .06f, .072f, rom, 0);
         d.bort(t, s - w / 2 - .14f, s + w / 2 + .14f, y - .17f, y - .08f, .16f, c(.82f,.80f,.76f), 0);
-        d.bort(t, s - w / 2 - .14f, s + w / 2 + .14f, y + h + .09f, y + h + .18f, .12f, tus(rom, .9f), 0);
     }
 
     void qur(Tor t, Dunyo.Bino b) {
@@ -227,8 +225,8 @@ class Uy {
     static void daraxt(Tor t, Tor barg, float x, float z, float s, Random r) {
         Shakl.naycha(t, x, z, new float[][]{{0, .24f*s, .24f*s}, {1.1f*s, .19f*s, .19f*s}}, c(.94f,.94f,.90f), 0, 6);   // oqlangan
         Shakl.naycha(t, x, z, new float[][]{{1.1f*s, .19f*s, .19f*s}, {3.0f*s, .12f*s, .12f*s}}, c(.32f,.22f,.14f), 0, 6);
-        for (int i = 0; i < 5; i++) {
-            double a = i * 1.256 + r.nextFloat();
+        for (int i = 0; i < 4; i++) {
+            double a = i * 1.57 + r.nextFloat();
             float y0 = (2.2f + i * .25f) * s, ex = x + (float) Math.cos(a) * 1.5f * s, ez = z + (float) Math.sin(a) * 1.5f * s, y1 = y0 + (1.1f + r.nextFloat()) * s;
             float w = .07f * s;
             t.tort(new float[]{x - w, y0, z}, new float[]{x + w, y0, z}, new float[]{ex + w * .3f, y1, ez}, new float[]{ex - w * .3f, y1, ez}, c(.32f,.22f,.14f), 0);
@@ -239,7 +237,7 @@ class Uy {
     }
 
     private static void to_p(Tor t, float x, float y, float z, float q, float och) {
-        Shakl.naycha(t, x, z, new float[][]{{y - q*.8f, .05f, .05f}, {y - q*.45f, q*.85f, q*.85f}, {y + q*.1f, q, q}, {y + q*.6f, q*.65f, q*.65f}, {y + q*.85f, .05f, .05f}},
-                c(och, och, och), -.15f, 7);
+        Shakl.naycha(t, x, z, new float[][]{{y - q*.75f, .05f, .05f}, {y - q*.25f, q, q}, {y + q*.45f, q*.8f, q*.8f}, {y + q*.85f, .05f, .05f}},
+                c(och, och, och), -.15f, 6);
     }
 }
