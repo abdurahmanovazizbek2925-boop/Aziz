@@ -621,8 +621,8 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             for (float[] t2 : o.toplar) { joyla(t2[0], t2[1], t2[2], 0); chiz(qorTop, model); }
             if (o.inspektor != null) odam(o.inspektor[0], o.inspektor[1], o.inspektor[2], 0, Odamlar.MILITSIYA, false);
             if (o.nishon != null) { joyla(o.nishon[0], 0, o.nishon[1], vaqt); chiz(nur, model); }
-            for (Dunyo.Nuqta n : o.d.tashqi) {
-                joyla(n.x, 2.6f + (float) Math.sin(vaqt * 2) * .2f, n.z, vaqt * 2);
+            for (Dunyo.Nuqta n : o.d.tashqi) if (o.mingan == null) {
+                joyla(n.x, 3.2f + (float) Math.sin(vaqt * 2) * .2f, n.z, vaqt * 2);
                 Matrix.scaleM(model, 0, .3f, .035f, .3f);
                 chiz(nur, model);
             }
