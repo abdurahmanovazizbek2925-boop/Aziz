@@ -11,11 +11,13 @@ class Oyin {
         float x, z, a;
         int yol, nuq = 1, yon = 1;  // nuq -> keyingi nuqtaga ketyapti
         float masofa;
+        boolean faol = true;
     }
     static class Mashina extends Yuruvchi {
         float v, tezligi = 30;
         int rang, model;
         boolean yuradi;
+        float kutdi, ezib;
     }
     static class Odam extends Yuruvchi {
         float qadam;
@@ -30,7 +32,11 @@ class Oyin {
     int xona = -1;                       // -1 tashqarida
     float kam = 0;                       // kamera burchagi
     int pul, quvvat = 100, kiyim, avto, olma;
-    boolean kech = true, yomgir = true;
+    final Vaqt vaqt;
+    int kamera;                          // 0 oddiy, 1 tepadan, 2 ichkaridan
+    final ArrayList<float[]> toplar = new ArrayList<>();   // qor to'plari: x,y,z,vx,vy,vz
+    float[] inspektor;                   // {x,z,burchak}
+    private float inspektorKut, avariya;
     volatile boolean nitro;
     float nitroBak = 1;
     volatile float jx, jy;               // joystik
@@ -66,6 +72,9 @@ class Oyin {
         pul = sp.getInt("pul", 50000);
         kiyim = sp.getInt("kiyim", 0);
         avto = sp.getInt("avto", 0);
+        vaqt = new Vaqt(sp.getLong("vaqt", System.currentTimeMillis()));
+        vaqt.rejim = sp.getInt("rejim", 1);
+        if (vaqt.rejim == 0) vaqt.ms = System.currentTimeMillis();
         uy = d.markaz[0];
         men.x = uy[0];
         men.z = uy[1];
@@ -82,7 +91,7 @@ class Oyin {
         }
         for (int i = 0; i < 60; i++) {
             Odam o = new Odam();
-            o.rang = r.nextInt(6);
+            o.rang = r.nextInt(Odamlar.MILITSIYA);
             joylashtir(o, 2, 110);
             odamlar.add(o);
         }
@@ -100,6 +109,7 @@ class Oyin {
             int v = r.nextInt(l.p.length / 2 - 1);
             float x = l.p[v * 2], z = l.p[v * 2 + 1];
             if (Math.hypot(x - men.x, z - men.z) > radius) continue;
+            if (y instanceof Mashina && urinish < 3000 && band(x, z, (Mashina) y, 10)) continue;
             y.yol = i; y.nuq = v + 1; y.yon = 1; y.x = x; y.z = z;
             return;
         }
@@ -136,7 +146,7 @@ class Oyin {
         y.nuq = k;
     }
 
-    void saqla() { sp.edit().putInt("pul", pul).putInt("kiyim", kiyim).putInt("avto", avto).apply(); }
+    void saqla() { sp.edit().putLong("vaqt", vaqt.ms).putInt("rejim", vaqt.rejim).putInt("pul", pul).putInt("kiyim", kiyim).putInt("avto", avto).apply(); }
 
     void ayt(String s) { xabar = s; xabarVaqt = 4; }
 
@@ -150,9 +160,13 @@ class Oyin {
     synchronized void yangila(float dt) {
         xabarVaqt -= dt;
         if (savol != null) { jx = jy = 0; }
+        vaqt.yangila(dt);
+        faollik();
         trafik(dt);
+        toplarYangila(dt);
         for (Odam o : odamlar) {
-            o.qadam += dt * 6;
+            if (!o.faol) continue;
+            o.qadam += dt * 5;
             float chet = d.yollar.get(o.yol).k == 0 ? 8.5f : d.yollar.get(o.yol).k == 1 ? 4.6f : .5f;
             siljit(o, 1.6f * dt, chet);
             if (xona < 0 && Math.hypot(o.x - men.x, o.z - men.z) > 150) joylashtir(o, 2, 120);
@@ -163,6 +177,8 @@ class Oyin {
             return;
         }
         if (mingan != null) hayda(dt); else yur(dt);
+        itarish(dt);
+        inspektorYangila(dt);
         ishYangila(dt);
     }
 
@@ -199,18 +215,22 @@ class Oyin {
         m.a += rul * 1.7f * dt * Math.max(-1, Math.min(1, m.v / 10));
         float[] p = {m.x, m.z};
         boolean urildi = false;
+        float yarim = Mashinalar.uzun(m.model) * .32f;
         for (int s = 0; s < 4; s++) {                                 // devordan o'tib ketmasligi uchun bo'lib yuradi
             p[0] += Math.sin(m.a) * m.v * dt / 4;
             p[1] += Math.cos(m.a) * m.v * dt / 4;
-            urildi |= d.devorToqnash(p, 1.2f);
+            for (int uch = -1; uch <= 1; uch += 2) {                  // old va orqa bamper
+                float ox = (float) Math.sin(m.a) * yarim * uch, oz = (float) Math.cos(m.a) * yarim * uch;
+                float[] q = {p[0] + ox, p[1] + oz};
+                if (d.devorToqnash(q, 1.0f)) { p[0] = q[0] - ox; p[1] = q[1] - oz; urildi = true; }
+            }
         }
         for (Mashina b : mashinalar) {
-            if (b == m) continue;
-            float dx = p[0] - b.x, dz = p[1] - b.z, u = (float) Math.hypot(dx, dz);
-            if (u < 2.6f && u > .01f) { p[0] = b.x + dx / u * 2.6f; p[1] = b.z + dz / u * 2.6f; urildi = true; }
+            if (b == m || !b.faol) continue;
+            if (ajrat(p, m, b, .5f)) urildi = true;
         }
         if (urildi) {
-            if (Math.abs(m.v) > 12) zarba++;
+            if (Math.abs(m.v) > 9) { zarba++; avariya = 3; }
             m.v *= .85f;
         }
         m.x = Math.max(-Dunyo.CHEGARA, Math.min(Dunyo.CHEGARA, p[0]));
@@ -223,17 +243,155 @@ class Oyin {
         kam += f * Math.min(1, dt * 3);
     }
 
+    /** kecha kamroq, tirband soatlarda ko'proq mashina va odam */
+    private void faollik() {
+        int s = vaqt.soat;
+        float k = s < 6 ? .2f : s < 8 ? .6f : s < 10 ? 1 : s < 16 ? .75f : s < 20 ? 1 : s < 23 ? .6f : .3f;
+        if (vaqt.haftaKuni == 0 && s >= 8 && s < 18) k = 1;          // yakshanba - bozor kuni
+        if (vaqt.bayram() && s >= 18) k = 1;
+        for (int i = 1; i < mashinalar.size(); i++) {
+            Mashina m = mashinalar.get(i);
+            boolean f = m == mingan || !m.yuradi || i <= 46 * k;
+            if (f != m.faol && (xona >= 0 || Math.hypot(m.x - men.x, m.z - men.z) > 60)) m.faol = f;
+        }
+        for (int i = 0; i < odamlar.size(); i++) {
+            Odam o = odamlar.get(i);
+            boolean f = i < 60 * k;
+            if (f != o.faol && (xona >= 0 || Math.hypot(o.x - men.x, o.z - men.z) > 40)) o.faol = f;
+        }
+    }
+
+    private boolean band(float x, float z, Mashina oziga, float r) {
+        for (Mashina m : mashinalar) if (m != oziga && Math.hypot(m.x - x, m.z - z) < r) return true;
+        return false;
+    }
+
+    /** ikki mashina har biri ikkita doira: ustma-ust tushsa p (a ning markazi) va b ni ajratadi */
+    private boolean ajrat(float[] p, Mashina a, Mashina b, float ulush) {
+        if (Math.abs(p[0] - b.x) > 6 || Math.abs(p[1] - b.z) > 6) return false;
+        boolean urildi = false;
+        float la = Mashinalar.uzun(a.model) * .28f, lb = Mashinalar.uzun(b.model) * .28f;
+        float kerak = (Mashinalar.eni(a.model) + Mashinalar.eni(b.model)) / 2 + .15f;
+        for (int i = -1; i <= 1; i++)
+            for (int j = -1; j <= 1; j++) {
+                float dx = (p[0] + (float) Math.sin(a.a) * la * i) - (b.x + (float) Math.sin(b.a) * lb * j);
+                float dz = (p[1] + (float) Math.cos(a.a) * la * i) - (b.z + (float) Math.cos(b.a) * lb * j);
+                float u = (float) Math.hypot(dx, dz);
+                if (u >= kerak || u < .01f) continue;
+                float q = (kerak - u);
+                p[0] += dx / u * q * ulush; p[1] += dz / u * q * ulush;
+                b.x -= dx / u * q * (1 - ulush); b.z -= dz / u * q * (1 - ulush);
+                urildi = true;
+            }
+        return urildi;
+    }
+
     private void trafik(float dt) {
         for (Mashina t : mashinalar) {
-            if (!t.yuradi) continue;
+            if (!t.yuradi || !t.faol) continue;
             float fx = (float) Math.sin(t.a), fz = (float) Math.cos(t.a);
-            float ox = men.x - t.x, oz = men.z - t.z;
-            float old = ox * fx + oz * fz, chet = Math.abs(ox * fz - oz * fx);
-            boolean toxta = xona < 0 && old > 0 && old < 7 && chet < 2.2f;
-            t.v += ((toxta ? 0 : 11) - t.v) * Math.min(1, dt * 4);
-            siljit(t, t.v * dt, d.yollar.get(t.yol).k == 0 ? 3.4f : 1.7f);
+            float erkin = 99;
+            if (xona < 0 && mingan == null) erkin = Math.min(erkin, oldida(t, fx, fz, men.x, men.z, 1.8f));
+            for (Odam o : odamlar) if (o.faol) erkin = Math.min(erkin, oldida(t, fx, fz, o.x, o.z, 1.5f));
+            if (t.ezib <= 0)
+                for (Mashina b : mashinalar) {
+                    if (b == t || !b.faol) continue;
+                    erkin = Math.min(erkin, oldida(t, fx, fz, b.x, b.z, 2.1f) - 2.2f);
+                }
+            t.ezib -= dt;
+            float kerak = Math.max(0, Math.min(11, (erkin - 3.5f) * 1.6f));
+            t.v += (kerak - t.v) * Math.min(1, dt * (kerak < t.v ? 6 : 2));
+            t.kutdi = t.v < .8f ? t.kutdi + dt : 0;
+            if (t.kutdi > 5) {                                     // tiqilib qolsa: uzoqda bo'lsa boshqa joyga
+                if (Math.hypot(t.x - men.x, t.z - men.z) > 70) joylashtir(t, 1, 420); else t.ezib = 2.5f;
+                t.kutdi = 0;
+            }
+            if (t.v > .05f) siljit(t, t.v * dt, d.yollar.get(t.yol).k == 0 ? 3.4f : 1.9f);
             if (xona < 0 && Math.hypot(t.x - men.x, t.z - men.z) > 500) joylashtir(t, 1, 420);
         }
+        for (int i = 0; i < mashinalar.size(); i++) {              // ustma-ust turganlarni ajratish
+            Mashina a = mashinalar.get(i);
+            if (!a.faol || a == mingan) continue;
+            for (int j = i + 1; j < mashinalar.size(); j++) {
+                Mashina b = mashinalar.get(j);
+                if (!b.faol || b == mingan) continue;
+                float[] p = {a.x, a.z};
+                if (ajrat(p, a, b, .5f)) { a.x = p[0]; a.z = p[1]; }
+            }
+        }
+    }
+
+    private static float oldida(Mashina t, float fx, float fz, float x, float z, float yon) {
+        float ox = x - t.x, oz = z - t.z, old = ox * fx + oz * fz;
+        return old > 0 && old < 14 && Math.abs(ox * fz - oz * fx) < yon ? old : 99;
+    }
+
+    /** odamlar va o'yinchi mashina ichiga yoki bir-biriga kirib ketmasin */
+    private void itarish(float dt) {
+        if (xona >= 0) return;
+        for (int i = 0; i <= odamlar.size(); i++) {
+            Odam o = i < odamlar.size() ? odamlar.get(i) : men;
+            if (!o.faol || o == men && mingan != null) continue;
+            for (Mashina m : mashinalar) {
+                if (!m.faol || Math.abs(m.x - o.x) > 4 || Math.abs(m.z - o.z) > 4) continue;
+                float l = Mashinalar.uzun(m.model) * .3f, kerak = Mashinalar.eni(m.model) / 2 + .35f;
+                for (int j = -1; j <= 1; j++)
+                    suril(o, m.x + (float) Math.sin(m.a) * l * j, m.z + (float) Math.cos(m.a) * l * j, kerak);
+            }
+            for (int j = i + 1; j < odamlar.size(); j++) {
+                Odam b = odamlar.get(j);
+                if (b.faol) suril(b, o.x, o.z, .65f);
+            }
+            if (o != men && mingan == null) suril(men, o.x, o.z, .6f);
+        }
+    }
+
+    private static void suril(Odam o, float x, float z, float r) {
+        float dx = o.x - x, dz = o.z - z;
+        if (Math.abs(dx) >= r || Math.abs(dz) >= r) return;
+        float u = (float) Math.hypot(dx, dz);
+        if (u >= r || u < .001f) return;
+        o.x = x + dx / u * r;
+        o.z = z + dz / u * r;
+    }
+
+    // ---------- qor to'pi va YPX ----------
+    synchronized void qorOtish() {
+        if (mingan != null || xona >= 0 || vaqt.fasl != 0 || toplar.size() > 5 || savol != null) return;
+        float s = (float) Math.sin(men.a), c = (float) Math.cos(men.a);
+        toplar.add(new float[]{men.x + s * .5f, 1.5f, men.z + c * .5f, s * 17, 3, c * 17});
+    }
+
+    private void toplarYangila(float dt) {
+        for (int i = toplar.size() - 1; i >= 0; i--) {
+            float[] t = toplar.get(i);
+            t[4] -= 12 * dt;
+            t[0] += t[3] * dt; t[1] += t[4] * dt; t[2] += t[5] * dt;
+            boolean tegdi = t[1] < 0;
+            for (Odam o : odamlar)
+                if (o.faol && Math.hypot(o.x - t[0], o.z - t[2]) < .6f && t[1] < 2) {
+                    o.a = (float) Math.atan2(men.x - o.x, men.z - o.z);
+                    ayt(r.nextBoolean() ? "Voy! Muzdek-ku!" : "Hoy, bola! Qor otma!");
+                    ding++;
+                    tegdi = true;
+                    break;
+                }
+            if (tegdi) toplar.remove(i);
+        }
+    }
+
+    /** qattiq avariyadan keyin YPX inspektori keladi */
+    private void inspektorYangila(float dt) {
+        inspektorKut -= dt;
+        avariya -= dt;
+        if (inspektor != null && savol == null && Math.hypot(inspektor[0] - men.x, inspektor[1] - men.z) > 25) inspektor = null;
+        if (mingan == null || avariya <= 0 || inspektorKut > 0 || Math.abs(mingan.v) > 4 || savol != null) return;
+        float x = mingan.x - (float) Math.cos(mingan.a) * 2.4f, z = mingan.z + (float) Math.sin(mingan.a) * 2.4f;
+        inspektor = new float[]{x, z, (float) Math.atan2(mingan.x - x, mingan.z - z)};
+        inspektorKut = 60;
+        avariya = 0;
+        mingan.v = 0;
+        oyna(3, "YPX inspektori: qani, bu qanday sodir bo'ldi?", "Ayb menda, tez haydadim", "Telefonga chalg'ib qoldim", "U birdan chiqib qoldi!");
     }
 
     // ---------- tugmalar ----------
@@ -246,7 +404,7 @@ class Oyin {
 
     Mashina yaqinMashina() {
         if (xona >= 0 || mingan != null) return null;
-        for (Mashina m : mashinalar) if (Math.hypot(m.x - men.x, m.z - men.z) < 4.2f) return m;
+        for (Mashina m : mashinalar) if (m.faol && Math.hypot(m.x - men.x, m.z - men.z) < 4.2f) return m;
         return null;
     }
 
@@ -288,7 +446,7 @@ class Oyin {
                 xona = -1;
                 men.x = savdoNuqta[0]; men.z = savdoNuqta[1]; kam = 3.1416f; men.a = 3.1416f;
                 break;
-            case Dunyo.UXLA: kech = !kech; quvvat = 100; ayt(kech ? "Kech bo'ldi" : "Tong otdi! Kuchga to'ldingiz"); break;
+            case Dunyo.UXLA: vaqt.ms += 8 * 3600000L; vaqt.yangila(0); quvvat = 100; ayt("8 soat uxladingiz. " + vaqt.matn()); break;
             case Dunyo.KIYIM: kiyim = (kiyim + 1) % 6; saqla(); ayt("Yangi kiyim"); break;
             case Dunyo.OLMA_OL:
                 if (sotib(30000)) { olma += 1; ayt("Namangan olmasi olindi. Choyxonada soting (45 000)"); }
@@ -447,7 +605,14 @@ class Oyin {
                 mingan.a = men.a = kam = a;
             }
         }
-        if (n == 3) { kech = false; yomgir = false; }
+        vaqt.rejim = 0;
+        java.util.Calendar k2 = new java.util.GregorianCalendar(java.util.TimeZone.getTimeZone("Asia/Tashkent"));
+        int[][] sana = {{0,1,13}, {0,1,11}, {0,1,21}, {3,15,12}, {9,20,16}, {6,10,9}};
+        int[] sn = sana[Math.min(n, 5)];
+        k2.set(2027, sn[0], sn[1], sn[2], 0, 0);
+        vaqt.ms = k2.getTimeInMillis();
+        vaqt.havo = n == 3 || n == 4 ? 1 : 0;
+        vaqt.yangila(0);
         if (n == 5) { xona = 2; men.x = 0; men.z = -5; kam = men.a = 0; }
     }
 
@@ -465,7 +630,12 @@ class Oyin {
 
     synchronized void tanla(int i) {
         savol = null;
-        if (oynaTur == 1) {
+        if (oynaTur == 3) {
+            int jarima = i == 0 ? 20000 : i == 1 ? 40000 : r.nextBoolean() ? 0 : 60000;
+            pul = Math.max(0, pul - jarima);
+            saqla();
+            ayt(jarima == 0 ? "Mayli, bu safar ogohlantirish" : "Jarima: " + jarima + " so'm");
+        } else if (oynaTur == 1) {
             if (i == togri) pulQosh(8000, "To'g'ri!"); else ayt("Noto'g'ri. Yana urining");
         }
     }

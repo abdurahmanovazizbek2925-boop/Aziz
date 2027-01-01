@@ -4,22 +4,30 @@ import android.opengl.GLES20;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
-import java.util.ArrayList;
 
 /** 3D shakllar va shaderlar. */
 class Shakl {
     /** uchburchaklar to'plami: x,y,z, normal, rang */
     static class Tor {
-        final ArrayList<float[]> v = new ArrayList<>();
+        float[] v = new float[640];
+        int n;
         FloatBuffer f;
-        int soni;
+        int soni, vbo;
 
         void uch(float[] a, float[] b, float[] c, float[] r, float yor) {
             float ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2], wx = c[0]-a[0], wy = c[1]-a[1], wz = c[2]-a[2];
             float nx = uy*wz-uz*wy, ny = uz*wx-ux*wz, nz = ux*wy-uy*wx;
             float l = (float) Math.sqrt(nx*nx+ny*ny+nz*nz);
             if (l < 1e-6f) return;
-            for (float[] p : new float[][]{a, b, c}) v.add(new float[]{p[0], p[1], p[2], nx/l, ny/l, nz/l, r[0], r[1], r[2], yor});
+            if (n + 30 > v.length) v = java.util.Arrays.copyOf(v, v.length * 2);
+            nuqta(a, nx/l, ny/l, nz/l, r, yor);
+            nuqta(b, nx/l, ny/l, nz/l, r, yor);
+            nuqta(c, nx/l, ny/l, nz/l, r, yor);
+        }
+
+        private void nuqta(float[] p, float x, float y, float z, float[] r, float yor) {
+            v[n++] = p[0]; v[n++] = p[1]; v[n++] = p[2]; v[n++] = x; v[n++] = y; v[n++] = z;
+            v[n++] = r[0]; v[n++] = r[1]; v[n++] = r[2]; v[n++] = yor;
         }
 
         void tort(float[] a, float[] b, float[] c, float[] d, float[] r, float yor) { uch(a, b, c, r, yor); uch(a, c, d, r, yor); }
@@ -37,10 +45,10 @@ class Shakl {
         }
 
         Tor tayyor() {
-            soni = v.size();
-            f = ByteBuffer.allocateDirect(soni * 40).order(ByteOrder.nativeOrder()).asFloatBuffer();
-            for (float[] p : v) f.put(p);
-            v.clear();
+            soni = n / 10;
+            f = ByteBuffer.allocateDirect(Math.max(4, n * 4)).order(ByteOrder.nativeOrder()).asFloatBuffer();
+            f.put(v, 0, n);
+            v = null;
             return this;
         }
     }
@@ -77,36 +85,45 @@ class Shakl {
     static final String VS = "uniform mat4 uMVP,uM; attribute vec3 aP,aN; attribute vec4 aC; varying vec3 vN,vW; varying vec4 vC;"
           + "void main(){ vW=(uM*vec4(aP,1.0)).xyz; vN=(uM*vec4(aN,0.0)).xyz; vC=aC; gl_Position=uMVP*vec4(aP,1.0); }";
 
-    static final String FS = "precision highp float; uniform vec3 uTuman,uKoz,uOsmon; uniform float uNur,uChaq,uNam,uAks,uKech;"
+    static final String FS = "precision highp float; uniform vec3 uTuman,uKoz,uOsmon,uQ,uQR,uMuhit,uBarg; uniform float uChaq,uNam,uAks,uKech,uQor,uIch;"
           + "varying vec3 vN,vW; varying vec4 vC;" + SHOVQIN
           + "void main(){ vec3 n=normalize(vN); vec3 v=normalize(uKoz-vW); vec3 rang=vC.rgb; float alfa=1.0; float nam=0.0;"
           + "bool yol = vC.a<-0.45 && vC.a>-0.55; bool yer = vC.a<-0.25 && vC.a>-0.35;"
+          + "bool oynak = vC.a<-0.68 && vC.a>-0.72; bool barg = vC.a<-0.12 && vC.a>-0.18;"
+          + "if(barg){ rang=uBarg*vC.r*(0.75+0.5*sh(vW.xz*3.0+vW.y*2.0)); }"
           + "if(yol){"                                             // shovqinli asfalt, yoriq, chok, ho'l joy
           + " vec2 p=vW.xz; float don=sh(p*7.0); rang*=0.78+0.3*don+0.2*sh(p*0.6);"
           + " float yoriq=1.0-smoothstep(0.0,0.035,abs(sh(p*0.55)+0.3*sh(p*2.3)-0.65)); yoriq*=step(0.55,sh(p*0.09));"
-          + " float chok=1.0-smoothstep(0.0,0.06,abs(fract((p.x+p.y)*0.055)-0.5)*3.0);"
-          + " rang*=1.0-0.55*yoriq-0.25*chok;"
+          + " rang*=1.0-0.55*yoriq;"
           + " nam=smoothstep(0.38,0.62,sh(p*0.11)*0.7+sh(p*0.37)*0.3)*uNam;"
           + " vec2 g=vec2(sh(p*3.0+vec2(5.2,0.0))-0.5, sh(p*3.0+vec2(0.0,9.1))-0.5);"
           + " n=normalize(vec3(g.x*(0.5-0.45*nam), 1.0, g.y*(0.5-0.45*nam))); rang*=1.0-0.35*nam; }"
-          + "else { if(dot(n,v)<0.0) n=-n; if(yer) rang*=0.9+0.12*sh(vW.xz*2.0)+0.1*sh(vW.xz*0.13); }"
-          + "float yonuq=0.0; if(vC.a<-0.55 && vC.a>-0.65 && abs(n.y)<0.5){"
+          + "else { if(dot(n,v)<0.0) n=-n; if(yer) rang*=0.9+0.12*sh(vW.xz*2.0)+0.1*sh(vW.xz*0.13);"
+          + " else if(vC.a>-0.05 && vC.a<0.05) rang*=0.94+0.12*sh(vec2(vW.x+vW.z,vW.y)*5.0); }"
+          + "float yonuq=0.0;"
+          + "if(oynak){ float t=h(floor(vec2(vW.x+vW.z, vW.y)/2.7)); if(t<uKech*0.55){ rang=mix(vec3(1.0,0.74,0.36),vec3(0.75,0.9,1.0),step(0.45,t)); yonuq=0.9; } }"
+          + "if(vC.a<-0.55 && vC.a>-0.65 && abs(n.y)<0.5){"
           + " float u=dot(vW.xz,vec2(-n.z,n.x)); vec2 g=vec2(u/2.6, (vW.y-0.2)/3.1); vec2 f=fract(g);"
           + " if(f.x>0.24 && f.x<0.76 && f.y>0.30 && f.y<0.78){ float t=h(floor(g)+floor(vW.xz*0.07));"
-          + "  rang=vec3(0.10,0.15,0.24); if(t>0.58 && uKech>0.5){ rang=mix(vec3(1.0,0.72,0.34),vec3(0.75,0.9,1.0),step(0.9,t)); yonuq=0.85; } } }"
-          + "vec3 L=normalize(vec3(0.45,0.55,0.3)); float d=max(dot(n,L),0.0);"
-          + "float ao = (yol||yer) ? 1.0 : mix(0.55,1.0,clamp(abs(vW.y)/2.2,0.0,1.0));"   // pastki qismlar to'qroq
-          + "vec3 yorug=uOsmon*(0.22+0.22*n.y)+vec3(0.42)+vec3(1.0,0.82,0.66)*d*0.55;"
-          + "vec3 c=rang*yorug*uNur*ao;"
+          + "  rang=vec3(0.10,0.15,0.24); if(t<uKech*0.4){ rang=vec3(1.0,0.72,0.34); yonuq=0.85; } } }"
+          + "if(uQor>0.0 && vC.a<0.05 && vC.a>-0.65 && n.y>0.35 && vW.y>-0.5){"          // qor qoplami
+          + " float q=sh(vW.xz*0.35)*0.6+sh(vW.xz*1.7)*0.4;"
+          + " float k = yol ? smoothstep(0.52,0.80,q)*0.7 : smoothstep(0.12,0.42,q+0.18)*(barg?0.6:1.0);"
+          + " rang=mix(rang,vec3(0.90,0.93,0.99),k*uQor); nam*=1.0-k; }"
+          + "vec3 L=uQ; float d=max(dot(n,L),0.0);"
+          + "float ao = (yol||yer) ? 1.0 : mix(0.62,1.0,clamp(abs(vW.y)/2.2,0.0,1.0));"
+          + "vec3 yorug=uMuhit*(0.85+0.3*n.y)+uQR*d+uOsmon*0.12;"
+          + "if(uIch>0.5) yorug=vec3(0.72)+vec3(0.35)*max(n.y,0.0)+vec3(0.15)*abs(n.x);"
+          + "vec3 c=rang*yorug*ao;"
           + "float fr=pow(1.0-max(dot(n,v),0.0),3.0); float s=max(dot(n,normalize(L+v)),0.0);"
-          + "if(vC.a<-0.75){ vec3 q=reflect(-v,n); vec3 aks=mix(uTuman,uOsmon,clamp(q.y*1.5,0.0,1.0));"
-          + " if(q.y<0.0) aks=rang*0.3; c+=aks*(0.12+0.75*fr)+vec3(pow(s,60.0)); }"
-          + "if(yol){ c+=vec3(1.0,0.8,0.6)*pow(s,mix(12.0,180.0,nam))*(0.1+0.9*nam);"
+          + "if(vC.a<-0.65){ vec3 q=reflect(-v,n); vec3 aks=mix(uTuman,uOsmon,clamp(q.y*1.5,0.0,1.0));"
+          + " if(q.y<0.0) aks=rang*0.3; c+=aks*(0.12+0.7*fr)+uQR*pow(s,60.0); }"
+          + "if(yol){ c+=uQR*pow(s,mix(12.0,180.0,nam))*(0.1+0.9*nam);"
           + " c=mix(c,uTuman,nam*fr*0.55); alfa=1.0-nam*clamp(0.22+fr*0.6,0.0,0.62); }"
-          + "if(vC.a>0.0) c=mix(c,vC.rgb*1.25,vC.a); if(yonuq>0.0) c=mix(c,rang*1.15,yonuq);"
+          + "if(vC.a>0.0) c=mix(c,vC.rgb*1.25,vC.a*(0.35+0.65*max(uKech,uIch))); if(yonuq>0.0) c=mix(c,rang*1.12,yonuq);"
           + "c+=vec3(0.55,0.6,0.8)*uChaq;"
           + "c*=1.0-0.35*uAks;"
-          + "float tm=clamp((distance(vW,uKoz)-60.0)/330.0,0.0,0.92);"
+          + "float tm=clamp((distance(vW,uKoz)-60.0)/330.0,0.0,0.92)*(1.0-uIch);"
           + "c=mix(c,uTuman,tm); gl_FragColor=vec4(c,mix(alfa,1.0,tm)); }";
 
     static final String VS2 = "uniform mat4 uM; attribute vec3 aP; attribute vec2 aU; attribute vec4 aC; varying vec2 vU; varying vec4 vC;"
@@ -116,16 +133,17 @@ class Shakl {
 
     // osmon: gradient, quyosh va bulutlar
     static final String VSO = "attribute vec2 aP; varying vec2 vP; void main(){ vP=aP; gl_Position=vec4(aP,0.0,1.0); }";
-    static final String FSO = "precision mediump float; uniform vec3 uOng,uTepaV,uOld,uUfq,uTepa; uniform float uQuyosh,uVaqt;"
+    static final String FSO = "precision mediump float; uniform vec3 uOng,uTepaV,uOld,uUfq,uTepa,uQ; uniform float uQuyosh,uVaqt,uKech,uBulut;"
           + "varying vec2 vP;" + SHOVQIN
           + "void main(){ vec3 d=normalize(uOld+uOng*vP.x+uTepaV*vP.y); float y=clamp(d.y,0.0,1.0);"
           + "vec3 c=mix(uUfq,uTepa,pow(y,0.55));"
-          + "float q=max(dot(d,normalize(vec3(0.3,0.12,1.0))),0.0);"
-          + "c+=vec3(1.0,0.62,0.32)*(pow(q,300.0)*1.2+pow(q,8.0)*0.4)*uQuyosh;"
+          + "float q=max(dot(d,uQ),0.0);"
+          + "c+=mix(vec3(1.0,0.72,0.40)*(pow(q,600.0)*1.5+pow(q,8.0)*0.25), vec3(0.85,0.9,1.0)*(smoothstep(0.9993,0.9996,q)+pow(q,60.0)*0.15), step(0.6,uKech))*uQuyosh;"
+          + "vec3 yul=floor(d*160.0); c+=vec3(step(0.9975,fract(sin(dot(yul,vec3(12.9,78.2,37.7)))*4375.85)))*uKech*(1.0-uBulut)*smoothstep(0.05,0.3,y);"
           + "vec2 p=d.xz/(y+0.12)*1.4+vec2(uVaqt*0.01,0.0);"
           + "float b=sh(p)*0.55+sh(p*2.3)*0.3+sh(p*5.1)*0.15;"
-          + "b=smoothstep(0.48,0.78,b)*smoothstep(0.02,0.18,y);"
-          + "c=mix(c,mix(uUfq,vec3(1.0,0.9,0.85),0.45*uQuyosh),b*0.75);"
+          + "b=smoothstep(0.48-0.25*uBulut,0.78,b)*smoothstep(0.02,0.18,y);"
+          + "c=mix(c,mix(uUfq,vec3(1.0,0.95,0.92),0.45*(1.0-uKech)*(1.0-uBulut)),b*0.75);"
           + "gl_FragColor=vec4(c,1.0); }";
 
     // kino filtri: harakat xiraligi, nur taralishi, rang tuzatish
@@ -166,12 +184,6 @@ class Shakl {
 
     static final String VSN = "uniform mat4 uM; attribute vec3 aP; attribute vec2 aU; varying vec2 vU; void main(){ vU=aU; gl_Position=uM*vec4(aP,1.0); }";
     static final String FSN = "precision mediump float; uniform sampler2D uT; uniform float uK; varying vec2 vU; void main(){ vec4 c=texture2D(uT,vU); gl_FragColor=vec4(c.rgb*uK*1.15,c.a); }";
-
-    private static int kechProg, kechJoy;
-    static int uKech(int p) {
-        if (p != kechProg) { kechProg = p; kechJoy = GLES20.glGetUniformLocation(p, "uKech"); }
-        return kechJoy;
-    }
 
     /** vertikal o'q atrofida silliq shakl: {y, rx, rz} */
     static void naycha(Tor t, float x, float z, float[][] b, float[] r, float yor, int n) {

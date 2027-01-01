@@ -27,7 +27,12 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     /** bitta mahalla geometriyasi */
     private static class Bolak {
         float x, z;
-        Tor uy = new Tor(), yon = new Tor(), asfalt = new Tor(), chiziq = new Tor();
+        Tor uy = new Tor(), yon = new Tor(), asfalt = new Tor(), chiziq = new Tor(), narsa = new Tor(), barg = new Tor();
+        final ArrayList<Dunyo.Bino> binolar = new ArrayList<>();
+        Tor boy;                                  // yaqin kelganda quriladigan batafsil binolar
+        volatile Tor tayyorBoy;
+        volatile boolean quryapti;
+        int kerak;
     }
     private static class Yozuv { float x, z; int rasm; float eni; }
 
@@ -35,13 +40,18 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     private final ArrayList<Bolak> bolaklar = new ArrayList<>();
     private final ArrayList<Yozuv> yozuvlar = new ArrayList<>();
     private final ArrayList<float[]> chiroqlar = new ArrayList<>();
-    private int prog, aP, aN, aC, uMVP, uM, uTuman, uNur, uKoz, uChaq, uNam, uAks, uOsmon;
+    private int prog, aP, aN, aC, uMVP, uM, uTuman, uKoz, uChaq, uNam, uAks, uOsmon, uQ, uQR, uMuhit, uBarg, uKech, uQor, uIch;
     private int prog2, bP, bU, bC, bM, bD;
     private int neon, nP, nU, nM, nT, nK;
-    private int osm, oP, oOng, oTepaV, oOld, oUf, oTep, oQuyosh, oVaqt;
+    private int osm, oP, oOng, oTepaV, oOld, oUf, oTep, oQuyosh, oVaqt, oQ, oKech, oBulut;
     private int kino, kP, kT, kTez, kPx;
-    private Tor zamin, gildirak, nur, charx, kabina, bosh, oyoq, qol;
-    private final Tor[] xonalar = new Tor[7], tana = new Tor[6];
+    private Tor zamin, gildirak, nur, charx, kabina, archa, qorTop;
+    private final Odamlar.Tur[] turlar = new Odamlar.Tur[Odamlar.TUR];
+    private Uy uyUsta;
+    private java.util.concurrent.ExecutorService usta;
+    private final Random daraxtR = new Random(11);
+    private int kadrSoni;
+    private final Tor[] xonalar = new Tor[7];
     private final Tor[][] korpus = new Tor[8][6];
     private final float[] pv = new float[16], proj = new float[16], view = new float[16], model = new float[16], mvp = new float[16], gm = new float[16], birlik = new float[16];
     private final FloatBuffer ekran = buf(48), zarra = buf(9 * 4 * 12000), belgi = buf(5 * 4 * 6);
@@ -61,7 +71,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     private void shaharYasa() {
         Dunyo d = o.d;
         java.util.HashMap<Long, Bolak> m = new java.util.HashMap<>();
-        for (Dunyo.Bino b : d.binolar) bino(bolak(m, b.cx, b.cz).uy, b);
+        for (Dunyo.Bino b : d.binolar) { Bolak q = bolak(m, b.cx, b.cz); q.binolar.add(b); bino(q.uy, b); }
         for (Dunyo.Yol y : d.yollar)
             for (int i = 0; i + 3 < y.p.length; i += 2) {
                 float x0 = y.p[i], z0 = y.p[i + 1], x1 = y.p[i + 2], z1 = y.p[i + 3];
@@ -76,10 +86,18 @@ class Chizuvchi implements GLSurfaceView.Renderer {
                     for (float s = 2; s + 3 < u; s += 8) kesma(b.chiziq, x0 + dx * s, z0 + dz * s, x0 + dx * (s + 3), z0 + dz * (s + 3), .28f, 0, c(.85f,.84f,.72f), 0);
                 for (float s = 8; s < u; s += y.k == 0 ? 30 : 55) {   // ko'cha chiroqlari
                     float x = x0 + dx * s - dz * (en / 2 + 1.6f), z = z0 + dz * s + dx * (en / 2 + 1.6f);
-                    b.uy.quti(x, 0, z, .18f, 6.5f, .18f, .7f, c(.25f,.27f,.30f), -1);
-                    b.uy.quti(x, 6.5f, z, .7f, .22f, .7f, .7f, c(1,.84f,.52f), 1);
+                    b.narsa.quti(x, 0, z, .18f, 6.5f, .18f, .7f, c(.25f,.27f,.30f), -1);
+                    b.narsa.quti(x, 6.5f, z, .7f, .22f, .7f, .7f, c(1,.84f,.52f), 1);
                     chiroqlar.add(new float[]{x, 6.5f, z});
                 }
+                for (float s = 5; s < u; s += y.k == 0 ? 12 : 17)              // yo'l bo'yi daraxtlari
+                    for (int taraf = -1; taraf <= 1; taraf += 2) {
+                        if (y.k == 1 && daraxtR.nextInt(3) != 0) continue;
+                        float[] q = {x0 + dx * s - dz * taraf * (en / 2 + 3.4f), z0 + dz * s + dx * taraf * (en / 2 + 3.4f)};
+                        if (d.devorToqnash(new float[]{q[0], q[1]}, 2.2f)) continue;
+                        Bolak t = bolak(m, q[0], q[1]);
+                        Uy.daraxt(t.narsa, t.barg, q[0], q[1], .75f + daraxtR.nextFloat() * .35f, daraxtR);
+                    }
             }
         for (Dunyo.Yer y : d.yerlar) {
             Bolak b = bolak(m, y.p[0], y.p[1]);
@@ -91,7 +109,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             if (y.tur == 0) daraxtlar(y);
         }
         maxsusBezak();
-        for (Bolak b : m.values()) { b.uy.tayyor(); b.yon.tayyor(); b.asfalt.tayyor(); b.chiziq.tayyor(); }
+        for (Bolak b : m.values()) { b.uy.tayyor(); b.yon.tayyor(); b.asfalt.tayyor(); b.chiziq.tayyor(); b.narsa.tayyor(); b.barg.tayyor(); }
         Tor z = new Tor();
         z.tort(p3(-1900, -.1f, -1900), p3(-1900, -.1f, 1900), p3(1900, -.1f, 1900), p3(1900, -.1f, -1900), c(.30f,.29f,.25f), -.3f);
         zamin = z.tayyor();
@@ -179,10 +197,8 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     }
 
     private void daraxt(float x, float z, float s) {
-        Tor t = yaqinBolak(x, z).uy;
-        Shakl.naycha(t, x, z, new float[][]{{0, .25f*s, .25f*s}, {2.6f*s, .16f*s, .16f*s}}, c(.30f,.20f,.12f), 0, 6);
-        float[] y = c(.10f + tasodif.nextFloat()*.08f, .30f + tasodif.nextFloat()*.15f, .14f);
-        Shakl.naycha(t, x, z, new float[][]{{2.0f*s, .5f*s, .5f*s}, {2.8f*s, 1.9f*s, 1.9f*s}, {4.0f*s, 1.7f*s, 1.7f*s}, {5.2f*s, .3f*s, .3f*s}}, y, 0, 8);
+        Bolak b = yaqinBolak(x, z);
+        Uy.daraxt(b.narsa, b.barg, x, z, s, daraxtR);
     }
 
     private void gumbaz(Tor t, float x, float y, float z, float r) {
@@ -195,7 +211,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     private void maxsusBezak() {
         for (Dunyo.Bino b : o.d.binolar) {
             if (b.maxsus < 0) continue;
-            Tor t = yaqinBolak(b.cx, b.cz).uy;
+            Tor t = yaqinBolak(b.cx, b.cz).narsa;
             int m = b.maxsus;
             if (m == 1 || m == 3 || m == 8) gumbaz(t, b.cx, b.h, b.cz, m == 1 ? 5 : 3.6f);
             if (m == 3 || m == 8)
@@ -354,27 +370,8 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     private void jismlarYasa() {
         for (int m = 0; m < 8; m++) for (int r = 0; r < 6; r++) korpus[m][r] = Mashinalar.yasa(m, r);
         gildirak = Mashinalar.gildirak();
-        float[] teri = c(.82f,.58f,.42f), shim = c(.10f,.12f,.18f), tufli = c(.05f,.04f,.04f);
-        for (int i = 0; i < 6; i++) {
-            Tor b = new Tor();
-            Shakl.naycha(b, 0, 0, new float[][]{{.88f, .19f, .13f}, {1.0f, .21f, .14f}, {1.22f, .19f, .13f}, {1.42f, .25f, .15f}, {1.52f, .22f, .13f}, {1.57f, .08f, .08f}}, KIYIM[i], 0, 14);
-            Shakl.naycha(b, 0, 0, new float[][]{{1.55f, .07f, .07f}, {1.63f, .07f, .07f}}, teri, 0, 10);
-            tana[i] = b.tayyor();
-        }
-        Tor t = new Tor();
-        Shakl.naycha(t, 0, 0, new float[][]{{1.60f, .06f, .07f}, {1.66f, .12f, .13f}, {1.77f, .135f, .145f}, {1.87f, .11f, .12f}}, teri, 0, 14);
-        Shakl.naycha(t, 0, -.015f, new float[][]{{1.84f, .14f, .15f}, {1.90f, .13f, .14f}, {1.96f, .07f, .08f}, {1.98f, .01f, .01f}}, c(.06f,.06f,.08f), 0, 14);
-        Shakl.naycha(t, 0, -.015f, new float[][]{{1.855f, .146f, .156f}, {1.875f, .146f, .156f}}, c(.95f,.95f,.95f), .2f, 14);   // do'ppi
-        for (int s = -1; s <= 1; s += 2) t.quti(s * .05f, 1.77f, .14f, .03f, .025f, .02f, 1, tufli, 0);
-        t.quti(0, 1.70f, .145f, .035f, .06f, .04f, .5f, teri, 0);
-        bosh = t.tayyor();
-        t = new Tor();
-        Shakl.naycha(t, 0, 0, new float[][]{{-.88f, .065f, .07f}, {-.48f, .08f, .085f}, {0, .11f, .12f}}, shim, 0, 10);
-        t.quti(0, -.94f, .06f, .15f, .09f, .28f, .85f, tufli, 0);
-        oyoq = t.tayyor();
-        t = new Tor();
-        Shakl.naycha(t, 0, 0, new float[][]{{-.62f, .035f, .035f}, {-.3f, .05f, .05f}, {0, .075f, .075f}}, teri, 0, 8);
-        qol = t.tayyor();
+        for (int i = 0; i < Odamlar.TUR; i++) turlar[i] = Odamlar.yasa(i);
+        Tor t;
         t = new Tor();
         Shakl.naycha(t, 0, 0, new float[][]{{0, 1.1f, 1.1f}, {24, .3f, .3f}}, c(1,.85f,.1f), 1, 8);
         nur = t.tayyor();
@@ -389,6 +386,22 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         kabina = new Tor();
         kabina.quti(0, -1.6f, 0, 2.2f, 1.8f, 2.2f, .7f, c(.2f,.7f,.95f), .5f);
         kabina.tayyor();
+        t = new Tor();                                       // Yangi yil archasi
+        Shakl.naycha(t, 0, 0, new float[][]{{0, .5f, .5f}, {2, .45f, .45f}}, c(.35f,.22f,.12f), 0, 10);
+        for (int i = 0; i < 6; i++) {
+            float y = 1.4f + i * 1.7f, q = 5.2f - i * .75f;
+            Shakl.naycha(t, 0, 0, new float[][]{{y, q, q}, {y + 2.4f, q * .25f, q * .25f}}, c(.06f,.34f,.16f), 0, 12);
+            float[][] shar = {c(1,.15f,.15f), c(1,.85f,.15f), c(.2f,.6f,1), c(1,.4f,.9f)};
+            for (int j = 0; j < 12 - i; j++) {
+                double a = j * Math.PI * 2 / (12 - i) + i;
+                t.quti((float) Math.cos(a) * q * .9f, y + .25f, (float) Math.sin(a) * q * .9f, .32f, .32f, .32f, .7f, shar[(i + j) % 4], .8f);
+            }
+        }
+        t.quti(0, 12.2f, 0, .9f, .9f, .25f, .2f, c(1,.9f,.2f), 1);
+        archa = t.tayyor();
+        t = new Tor();
+        Shakl.naycha(t, 0, 0, new float[][]{{-.09f, .02f, .02f}, {-.05f, .085f, .085f}, {.05f, .085f, .085f}, {.09f, .02f, .02f}}, c(.95f,.97f,1), 0, 8);
+        qorTop = t.tayyor();
     }
 
     // ---------- tayyorlash ----------
@@ -396,7 +409,8 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     public void onSurfaceCreated(GL10 gl, EGLConfig cfg) {
         prog = Shakl.dastur(Shakl.VS, Shakl.FS);
         aP = GLES20.glGetAttribLocation(prog, "aP"); aN = GLES20.glGetAttribLocation(prog, "aN"); aC = GLES20.glGetAttribLocation(prog, "aC");
-        uMVP = u(prog, "uMVP"); uM = u(prog, "uM"); uTuman = u(prog, "uTuman"); uNur = u(prog, "uNur"); uKoz = u(prog, "uKoz");
+        uMVP = u(prog, "uMVP"); uM = u(prog, "uM"); uTuman = u(prog, "uTuman"); uKoz = u(prog, "uKoz");
+        uQ = u(prog, "uQ"); uQR = u(prog, "uQR"); uMuhit = u(prog, "uMuhit"); uBarg = u(prog, "uBarg"); uKech = u(prog, "uKech"); uQor = u(prog, "uQor"); uIch = u(prog, "uIch");
         uChaq = u(prog, "uChaq"); uNam = u(prog, "uNam"); uAks = u(prog, "uAks"); uOsmon = u(prog, "uOsmon");
         prog2 = Shakl.dastur(Shakl.VS2, Shakl.FS2);
         bP = GLES20.glGetAttribLocation(prog2, "aP"); bU = GLES20.glGetAttribLocation(prog2, "aU"); bC = GLES20.glGetAttribLocation(prog2, "aC");
@@ -408,6 +422,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         oP = GLES20.glGetAttribLocation(osm, "aP");
         oOng = u(osm, "uOng"); oTepaV = u(osm, "uTepaV"); oOld = u(osm, "uOld"); oUf = u(osm, "uUfq"); oTep = u(osm, "uTepa");
         oQuyosh = u(osm, "uQuyosh"); oVaqt = u(osm, "uVaqt");
+        oQ = u(osm, "uQ"); oKech = u(osm, "uKech"); oBulut = u(osm, "uBulut");
         kino = Shakl.dastur(Shakl.VSK, Shakl.FSK);
         kP = GLES20.glGetAttribLocation(kino, "aP");
         kT = u(kino, "uT"); kTez = u(kino, "uTez"); kPx = u(kino, "uPx");
@@ -418,6 +433,8 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         for (float[] q : yogin) { q[0] = tasodif.nextFloat() * 50 - 25; q[1] = tasodif.nextFloat() * 18; q[2] = tasodif.nextFloat() * 50 - 25; }
         bolaklar.clear();
         chiroqlar.clear();
+        uyUsta = new Uy(o.d);
+        if (usta == null) usta = java.util.concurrent.Executors.newSingleThreadExecutor();
         shaharYasa();
         for (int i = 0; i < 7; i++) xonalar[i] = xonaYasa(i);
         jismlarYasa();
@@ -475,8 +492,9 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         boolean ich = o.xona >= 0;
         float s = (float) Math.sin(o.kam), cs = (float) Math.cos(o.kam);
         float px = o.men.x, pz = o.men.z;
-        float masofa = o.mingan != null ? 8.5f : ich ? 8 : 5.5f;
-        float kx = px - s * masofa, kz = pz - cs * masofa, ky = o.mingan != null ? 3.8f : ich ? 5.5f : 3.2f;
+        float uzoqlik = ich ? 1 : o.kamera == 1 ? 1.9f : 1;
+        float masofa = (o.mingan != null ? 8.5f : ich ? 8 : 5.5f) * uzoqlik;
+        float kx = px - s * masofa, kz = pz - cs * masofa, ky = (o.mingan != null ? 3.8f : ich ? 5.5f : 3.2f) * (o.kamera == 1 && !ich ? 2.6f : 1);
         float qx = px + s * 4, qy = 1.3f, qz = pz + cs * 4;
         if (ich) { kx = Math.max(-11.5f, Math.min(11.5f, kx)); kz = Math.max(-11.5f, Math.min(11.5f, kz)); }
         else if (o.uchish <= 0) {                        // kamera bino ichiga kirmasin
@@ -488,6 +506,12 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             kx = px - s * masofa * bor;
             kz = pz - cs * masofa * bor;
             ky += (1 - bor) * 3.5f;
+            if (o.kamera == 2) {                          // ko'z balandligidan / mashina ichidan
+                float oldin2 = o.mingan != null ? .5f : .25f;
+                kx = px + s * oldin2; kz = pz + cs * oldin2;
+                ky = o.mingan != null ? 1.75f : 1.75f;
+                qx = px + s * 20; qy = 1.4f; qz = pz + cs * 20;
+            }
         }
         float[] park = o.d.markaz[7];
         float charxX = park[0] + 6, charxZ = park[1] + 18;
@@ -498,10 +522,11 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         }
         Matrix.setLookAtM(view, 0, kx, ky, kz, qx, qy, qz, 0, 1, 0);
         Matrix.multiplyMM(pv, 0, proj, 0, view, 0);
-        boolean kech = o.kech, yomgir = o.yomgir && !ich;
-        float[] past = kech ? (yomgir ? c(.30f,.27f,.42f) : c(.70f,.46f,.46f)) : (yomgir ? c(.62f,.67f,.75f) : c(.75f,.87f,.98f));
-        float[] tepa = kech ? c(.07f,.10f,.25f) : (yomgir ? c(.38f,.44f,.55f) : c(.22f,.50f,.92f));
-        float nam = ich ? 0 : yomgir ? 1 : .12f;
+        Vaqt q = o.vaqt;
+        boolean kech = q.kech > .45f, yogin2 = q.yogin && !ich, qish = q.fasl == 0, yomgir = yogin2 && !qish;
+        float[] past = q.osmonPast, tepa = q.osmonTepa;
+        float nam = ich || qish ? 0 : yomgir ? 1 : .08f;
+        kadrSoni++;
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo);
         GLES20.glViewport(0, 0, fbo == 0 ? eni : feni, fbo == 0 ? boyi : fboyi);
@@ -516,7 +541,10 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         GLES20.glUniform3f(oOld, -view[2], -view[6], -view[10]);
         GLES20.glUniform3f(oUf, past[0], past[1], past[2]);
         GLES20.glUniform3f(oTep, tepa[0], tepa[1], tepa[2]);
-        GLES20.glUniform1f(oQuyosh, yomgir ? 0 : kech ? 1 : .4f);
+        GLES20.glUniform1f(oQuyosh, q.bulut ? 0 : 1);
+        GLES20.glUniform3f(oQ, q.quyosh[0], q.quyosh[1], q.quyosh[2]);
+        GLES20.glUniform1f(oKech, q.kech);
+        GLES20.glUniform1f(oBulut, q.bulut ? 1 : 0);
         GLES20.glUniform1f(oVaqt, vaqt);
         massiv(oP);
         ekran.position(0);
@@ -527,11 +555,20 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         GLES20.glUseProgram(prog);
         GLES20.glUniform3f(uTuman, past[0], past[1], past[2]);
         GLES20.glUniform3f(uOsmon, tepa[0], tepa[1], tepa[2]);
-        GLES20.glUniform1f(uNur, ich ? 1.05f : kech ? .92f : 1.18f);
+        float[][] bargRang = {null, {.36f,.68f,.22f}, {.14f,.45f,.14f}, {.85f,.50f,.08f}};
+        float[] br = bargRang[q.fasl];
+        if (q.fasl == 1 && q.oy == 2) br = new float[]{.98f,.74f,.82f};       // mart: o'rik guli
+        if (br != null) GLES20.glUniform3f(uBarg, br[0], br[1], br[2]);
+        GLES20.glUniform3f(uQ, q.quyosh[0], q.quyosh[1], q.quyosh[2]);
+        GLES20.glUniform3f(uQR, q.quyoshRang[0], q.quyoshRang[1], q.quyoshRang[2]);
+        GLES20.glUniform3f(uMuhit, q.muhit[0], q.muhit[1], q.muhit[2]);
+        GLES20.glUniform1f(uKech, q.kech);
+        GLES20.glUniform1f(uQor, qish && !ich ? (q.bulut ? 1 : .8f) : 0);
+        GLES20.glUniform1f(uIch, ich ? 1 : 0);
         GLES20.glUniform1f(uNam, nam);
         GLES20.glUniform1f(uChaq, 0);
         GLES20.glUniform3f(uKoz, kx, ky, kz);
-        GLES20.glUniform1f(Shakl.uKech(prog), ich ? 0 : kech ? 1 : 0);
+        if (!ich) batafsil(px, pz);
 
         if (ich) {
             GLES20.glUniform1f(uAks, 0);
@@ -557,6 +594,9 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             for (Bolak b : bolaklar) if (yaqin(b, kx, kz, 250)) chiz(b.chiziq, model);
             zarra.clear();
             zSoni = 0;
+            for (Oyin.Odam m : o.odamlar)
+                if (Math.hypot(m.x - px, m.z - pz) < 35) soya(m.x, m.z, 0, .45f, .45f, .5f);
+            if (o.mingan == null) soya(px, pz, 0, .5f, .5f, .55f);
             for (Oyin.Mashina m : o.mashinalar)
                 if (Math.hypot(m.x - px, m.z - pz) < 60) soya(m.x, m.z, m.a, Mashinalar.eni(m.model) * .72f, Mashinalar.uzun(m.model) * .62f, .75f);
             tashla(GLES20.GL_TRIANGLES, 1);
@@ -572,6 +612,13 @@ class Chizuvchi implements GLSurfaceView.Renderer {
                 joyla(charxX + (float) Math.cos(a) * 14, 17 + (float) Math.sin(a) * 14, charxZ, 0);
                 chiz(kabina, model);
             }
+            if (q.bayram()) for (int i : new int[]{7, 6}) {
+                float[] j = o.d.markaz[i];
+                joyla(j[0] + 7, 0, j[1] + 7, 0);
+                chiz(archa, model);
+            }
+            for (float[] t2 : o.toplar) { joyla(t2[0], t2[1], t2[2], 0); chiz(qorTop, model); }
+            if (o.inspektor != null) odam(o.inspektor[0], o.inspektor[1], o.inspektor[2], 0, Odamlar.MILITSIYA, false);
             if (o.nishon != null) { joyla(o.nishon[0], 0, o.nishon[1], vaqt); chiz(nur, model); }
             for (Dunyo.Nuqta n : o.d.tashqi) {
                 joyla(n.x, 2.6f + (float) Math.sin(vaqt * 2) * .2f, n.z, vaqt * 2);
@@ -579,7 +626,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
                 chiz(nur, model);
             }
             yozuvAralash(false, kx, kz);
-            effektlar(dt, kx, kz, yomgir, kech);
+            effektlar(dt, kx, kz, yogin2, kech, q);
         }
 
         if (fbo != 0) {
@@ -613,17 +660,24 @@ class Chizuvchi implements GLSurfaceView.Renderer {
     private void sahna(boolean aks, float kx, float kz, float uzoq, float jism) {
         Matrix.setIdentityM(model, 0);
         if (aks) Matrix.scaleM(model, 0, 1, -1, 1);
-        for (Bolak b : bolaklar) if (yaqin(b, kx, kz, uzoq) && korinadi(b.x, b.z, kx, kz, 110)) chiz(b.uy, model);
+        for (Bolak b : bolaklar) {
+            if (!yaqin(b, kx, kz, uzoq) || !korinadi(b.x, b.z, kx, kz, 110)) continue;
+            chiz(!aks && b.boy != null ? b.boy : b.uy, model);
+            if (yaqin(b, kx, kz, aks ? 40 : 170)) {
+                chiz(b.narsa, model);
+                if (!aks && o.vaqt.fasl != 0) chiz(b.barg, model);
+            }
+        }
         for (Oyin.Mashina m : o.mashinalar) {
-            if (Math.hypot(m.x - kx, m.z - kz) > jism || !korinadi(m.x, m.z, kx, kz, 6)) continue;
+            if (!m.faol || Math.hypot(m.x - kx, m.z - kz) > jism || !korinadi(m.x, m.z, kx, kz, 6)) continue;
             joyla(m.x, 0, m.z, m.a);
             if (aks) aksla();
             chiz(korpus[m.model][m.rang], model);
             gildiraklar(m.model, m.v);
         }
         float od = Math.min(jism, 80);
-        for (Oyin.Odam p : o.odamlar) if (Math.hypot(p.x - kx, p.z - kz) < od && korinadi(p.x, p.z, kx, kz, 3)) odam(p.x, p.z, p.a, p.qadam, p.rang, aks);
-        if (o.mingan == null && o.uchish <= 0) odam(o.men.x, o.men.z, o.men.a, o.men.qadam, o.kiyim, aks);
+        for (Oyin.Odam p : o.odamlar) if (p.faol && Math.hypot(p.x - kx, p.z - kz) < od && korinadi(p.x, p.z, kx, kz, 3)) odam(p.x, p.z, p.a, p.qadam, p.rang, aks);
+        if (o.mingan == null && o.uchish <= 0 && (o.kamera != 2 || aks)) odam(o.men.x, o.men.z, o.men.a, o.men.qadam, o.kiyim, aks);
     }
 
     private void aksla() {
@@ -647,23 +701,59 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             }
     }
 
+    private final float[] asos = new float[16], boHin = new float[16];
+
     private void odam(float x, float z, float a, float qadam, int rang, boolean aks) {
+        Odamlar.Tur t = turlar[rang % Odamlar.TUR];
         joyla(x, 0, z, a);
+        Matrix.scaleM(model, 0, t.boy, t.boy, t.boy);
+        if (qadam != 0) Matrix.translateM(model, 0, 0, Math.abs((float) Math.cos(qadam)) * .035f, 0);
         if (aks) aksla();
-        chiz(tana[rang % 6], model);
-        chiz(bosh, model);
-        float ang = (float) Math.sin(qadam) * 32;
-        float[] q = new float[16];
+        System.arraycopy(model, 0, asos, 0, 16);
+        chiz(t.tana, asos);
+        chiz(t.bosh, asos);
+        float fz = qadam == 0 ? 0 : (float) Math.sin(qadam);
         for (int s = -1; s <= 1; s += 2) {
-            System.arraycopy(model, 0, q, 0, 16);
-            Matrix.translateM(q, 0, s * .11f, .94f, 0);
-            Matrix.rotateM(q, 0, ang * s, 1, 0, 0);
-            chiz(oyoq, q);
-            System.arraycopy(model, 0, q, 0, 16);
-            Matrix.translateM(q, 0, s * .29f, 1.48f, 0);
-            Matrix.rotateM(q, 0, s * 7, 0, 0, 1);
-            Matrix.rotateM(q, 0, -ang * s, 1, 0, 0);
-            chiz(qol, q);
+            float ang = fz * 30 * s, tizza = qadam == 0 ? 0 : Math.max(0, (float) Math.cos(qadam) * -s) * 48;
+            System.arraycopy(asos, 0, boHin, 0, 16);                        // son
+            Matrix.translateM(boHin, 0, s * .10f, .94f, 0);
+            Matrix.rotateM(boHin, 0, ang, 1, 0, 0);
+            chiz(t.son, boHin);
+            Matrix.translateM(boHin, 0, 0, -.45f, 0);                       // boldir tizzadan bukiladi
+            Matrix.rotateM(boHin, 0, tizza, 1, 0, 0);
+            chiz(t.boldir, boHin);
+            System.arraycopy(asos, 0, boHin, 0, 16);                        // yelka
+            Matrix.translateM(boHin, 0, s * .255f, 1.43f, 0);
+            Matrix.rotateM(boHin, 0, s * 6, 0, 0, 1);
+            Matrix.rotateM(boHin, 0, -ang * .8f, 1, 0, 0);
+            chiz(t.yelka, boHin);
+            Matrix.translateM(boHin, 0, 0, -.30f, 0);
+            Matrix.rotateM(boHin, 0, -14 - (qadam == 0 ? 0 : Math.max(0, fz * s) * 25), 1, 0, 0);
+            chiz(t.bilak, boHin);
+        }
+    }
+
+    /** yaqin bo'laklarda batafsil binolarni fonda quradi, uzoqdagilarni o'chiradi */
+    private void batafsil(float px, float pz) {
+        for (Bolak b : bolaklar) {
+            float d2 = (b.x - px) * (b.x - px) + (b.z - pz) * (b.z - pz);
+            if (b.tayyorBoy != null) { b.boy = b.tayyorBoy; b.tayyorBoy = null; b.quryapti = false; }
+            if (d2 < 185 * 185) {
+                b.kerak = kadrSoni;
+                if (b.boy == null && !b.quryapti && !b.binolar.isEmpty()) {
+                    b.quryapti = true;
+                    final Bolak q = b;
+                    final Uy u = uyUsta;
+                    usta.execute(() -> {
+                        Tor t = new Tor();
+                        for (Dunyo.Bino bn : q.binolar) u.qur(t, bn);
+                        q.tayyorBoy = t.tayyor();
+                    });
+                }
+            } else if (b.boy != null && d2 > 270 * 270) {
+                if (b.boy.vbo != 0) GLES20.glDeleteBuffers(1, new int[]{b.boy.vbo}, 0);
+                b.boy = null;
+            }
         }
     }
 
@@ -679,13 +769,20 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         GLES20.glUniformMatrix4fv(uMVP, 1, false, mvp, 0);
         GLES20.glUniformMatrix4fv(uM, 1, false, m, 0);
         massiv(aP, aN, aC);
-        t.f.position(0);
-        GLES20.glVertexAttribPointer(aP, 3, GLES20.GL_FLOAT, false, 40, t.f);
-        t.f.position(3);
-        GLES20.glVertexAttribPointer(aN, 3, GLES20.GL_FLOAT, false, 40, t.f);
-        t.f.position(6);
-        GLES20.glVertexAttribPointer(aC, 4, GLES20.GL_FLOAT, false, 40, t.f);
+        if (t.vbo == 0) {
+            int[] id = new int[1];
+            GLES20.glGenBuffers(1, id, 0);
+            t.vbo = id[0];
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, t.vbo);
+            t.f.position(0);
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, t.soni * 40, t.f, GLES20.GL_STATIC_DRAW);
+            t.f = null;
+        } else GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, t.vbo);
+        GLES20.glVertexAttribPointer(aP, 3, GLES20.GL_FLOAT, false, 40, 0);
+        GLES20.glVertexAttribPointer(aN, 3, GLES20.GL_FLOAT, false, 40, 12);
+        GLES20.glVertexAttribPointer(aC, 4, GLES20.GL_FLOAT, false, 40, 24);
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, t.soni);
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0);
     }
 
     private void yozuvAralash(boolean aks, float kx, float kz) {
@@ -730,16 +827,39 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         zSoni = 0;
     }
 
-    private void effektlar(float dt, float kx, float kz, boolean yomgir, boolean kech) {
+    private final float[][] mushak = new float[5][7];   // x,y,z,yosh,r,g,b
+
+    private void salyut(float dt) {
+        float[] j = o.d.markaz[7];
+        for (float[] m : mushak) {
+            m[3] += dt;
+            if (m[3] > 2.2f) {
+                m[0] = j[0] + tasodif.nextFloat() * 120 - 60; m[1] = 35 + tasodif.nextFloat() * 25; m[2] = j[1] + tasodif.nextFloat() * 120 - 60;
+                m[3] = -tasodif.nextFloat() * 1.5f;
+                m[4] = .3f + tasodif.nextFloat() * .7f; m[5] = .3f + tasodif.nextFloat() * .7f; m[6] = .3f + tasodif.nextFloat() * .7f;
+            }
+            if (m[3] < 0) continue;
+            float r = 14 * (float) Math.sqrt(m[3]), a = Math.max(0, 1 - m[3] / 2.2f);
+            for (int i = 0; i < 90; i++) {
+                double u = i * 2.399, v = Math.acos(1 - 2 * (i + .5) / 90);
+                doira(m[0] + r * (float) (Math.sin(v) * Math.cos(u)), m[1] + r * (float) Math.cos(v) - m[3] * m[3] * 2,
+                        m[2] + r * (float) (Math.sin(v) * Math.sin(u)), .55f, c(m[4], m[5], m[6]), a);
+            }
+        }
+        tashla(GLES20.GL_TRIANGLES, 1);
+    }
+
+    private void effektlar(float dt, float kx, float kz, boolean yogin2, boolean kech, Vaqt q) {
+        boolean yomgir = yogin2 && q.fasl != 0;
         zarra.clear();
         zSoni = 0;
         GLES20.glEnable(GLES20.GL_BLEND);
         GLES20.glDepthMask(false);
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE);
         float[] fara = c(1,.92f,.70f), chiroq = c(1,.72f,.36f);
-        if (kech || yomgir) {
+        if (kech || yogin2) {
             for (Oyin.Mashina m : o.mashinalar) {          // hajmli fara nuri
-                if (Math.hypot(m.x - kx, m.z - kz) > 70) continue;
+                if (!m.faol || Math.hypot(m.x - kx, m.z - kz) > 70) continue;
                 float sn = (float) Math.sin(m.a), cs = (float) Math.cos(m.a), l = Mashinalar.uzun(m.model) / 2;
                 for (int s = -1; s <= 1; s += 2) {
                     float x = m.x + sn * l + cs * .5f * s, z = m.z + cs * l - sn * .5f * s;
@@ -762,26 +882,41 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             for (float[] l : chiroqlar) if (Math.abs(l[0] - kx) < 110 && Math.abs(l[2] - kz) < 110) doira(l[0], l[1], l[2], 1.8f, chiroq, .6f);
         }
         for (Oyin.Mashina m : o.mashinalar) {
-            if (Math.hypot(m.x - kx, m.z - kz) > 90) continue;
+            if (!m.faol || Math.hypot(m.x - kx, m.z - kz) > 90 || o.kamera == 2 && m == o.mingan) continue;
             float sn = (float) Math.sin(m.a), cs = (float) Math.cos(m.a), l = Mashinalar.uzun(m.model) / 2;
             for (int s = -1; s <= 1; s += 2) {
                 float ox = cs * .55f * s, oz = -sn * .55f * s;
                 doira(m.x - sn * (l + .1f) + ox, .82f, m.z - cs * (l + .1f) + oz, .4f, c(1,.08f,.05f), .65f);
-                if (kech || yomgir) doira(m.x + sn * (l + .1f) + ox, .68f, m.z + cs * (l + .1f) + oz, .6f, fara, .7f);
+                if (kech || yogin2) doira(m.x + sn * (l + .1f) + ox, .68f, m.z + cs * (l + .1f) + oz, .6f, fara, .7f);
             }
             if (m == o.mingan && o.nitro && o.nitroBak > 0 && m.v > 3) doira(m.x - sn * (l + .5f), .4f, m.z - cs * (l + .5f), .7f + tasodif.nextFloat() * .3f, c(.2f,.7f,1), .95f);
         }
         tashla(GLES20.GL_TRIANGLES, 1);
+        if (q.bayram() && q.kech > .7f) salyut(dt);
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
         if (yomgir) {
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA);
-            for (float[] q : yogin) {
-                q[1] -= dt * 24;
-                if (q[1] < 0) q[1] += 18;
-                float x = o.men.x + q[0], z = o.men.z + q[2];
-                nuqta(x, q[1], z, 0, 0, c(.72f,.80f,1), .45f);
-                nuqta(x + .1f, q[1] + .9f, z, 0, 0, c(.72f,.80f,1), .03f);
+            for (float[] p : yogin) {
+                p[1] -= dt * 24;
+                if (p[1] < 0) p[1] += 18;
+                float x = o.men.x + p[0], z = o.men.z + p[2];
+                nuqta(x, p[1], z, 0, 0, c(.72f,.80f,1), .45f);
+                nuqta(x + .1f, p[1] + .9f, z, 0, 0, c(.72f,.80f,1), .03f);
             }
             tashla(GLES20.GL_LINES, 0);
+        } else {
+            boolean qor = yogin2 && q.fasl == 0, barg = q.fasl == 3, gul = q.fasl == 1 && q.oy == 2;
+            if (qor || barg || gul) {
+                int soni = qor ? 900 : 130;
+                for (int i = 0; i < soni; i++) {
+                    float[] p = yogin[i];
+                    p[1] -= dt * (qor ? 2.2f : 1.1f);
+                    if (p[1] < 0) p[1] += 14;
+                    float x = o.men.x + p[0] + (float) Math.sin(vaqt * 1.3f + i) * .6f, z = o.men.z + p[2] + (float) Math.cos(vaqt + i) * .4f;
+                    float[] r = qor ? c(.97f,.98f,1) : gul ? c(1,.8f,.86f) : i % 2 == 0 ? c(.9f,.55f,.08f) : c(.75f,.25f,.06f);
+                    doira(x, p[1], z, qor ? .06f : .11f, r, .95f);
+                }
+                tashla(GLES20.GL_TRIANGLES, 1);
+            }
         }
         GLES20.glDepthMask(true);
         GLES20.glDisable(GLES20.GL_BLEND);
