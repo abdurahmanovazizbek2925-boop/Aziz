@@ -270,7 +270,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
         yozuvlar.clear();
         ArrayList<String> nom = new ArrayList<>();
         ArrayList<float[]> joy = new ArrayList<>();
-        for (int i = 0; i < Dunyo.JOY.length; i++) { nom.add(Dunyo.JOY[i].toUpperCase()); joy.add(o.d.markaz[i]); }
+        // mashhur joylarning o'z modeli bor, katta yozuv shart emas
         for (Dunyo.Joy j : o.d.joylar) {
             float[] k = o.d.yolNuqtasi(j.x, j.z);
             float dx = j.x - k[0], dz = j.z - k[1], u = (float) Math.max(1, Math.hypot(dx, dz));
@@ -644,7 +644,7 @@ class Chizuvchi implements GLSurfaceView.Renderer {
             if (o.nishon != null) { joyla(o.nishon[0], 0, o.nishon[1], vaqt); chiz(nur, model); }
             for (Dunyo.Nuqta n : o.d.tashqi) if (o.mingan == null) {
                 joyla(n.x, 3.2f + (float) Math.sin(vaqt * 2) * .2f, n.z, vaqt * 2);
-                Matrix.scaleM(model, 0, .3f, .035f, .3f);
+                Matrix.scaleM(model, 0, .16f, .018f, .16f);
                 chiz(nur, model);
             }
             yozuvAralash(false, kx, kz);
